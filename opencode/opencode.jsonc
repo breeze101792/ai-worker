@@ -197,6 +197,38 @@
                 }
             }
         },
+        "strata": {
+            "npm": "@ai-sdk/openai-compatible",
+            "name": "Strata (localhost)",
+            "options": {
+                "baseURL": "http://127.0.0.1:8080/v1"
+            },
+            "models": {
+                "qwen3.8-flash-next-iq2_xs": {
+                    "name": "Qwen 3.8 Flash Next IQ2_XS",
+                    "attachment": true,
+                    "tool_call": true,
+                    "reasoning": true,
+                    "limit": { "context": 131072, "output": 8192 }
+                }
+            }
+        },
+        "strata-lan": {
+            "npm": "@ai-sdk/openai-compatible",
+            "name": "Strata (LAN)",
+            "options": {
+                "baseURL": "http://10.31.8.106:8080/v1"
+            },
+            "models": {
+                "qwen3.8-flash-next-iq3_s": {
+                    "name": "Qwen 3.8 Flash Next IQ3_S",
+                    "attachment": true,
+                    "tool_call": true,
+                    "reasoning": true,
+                    "limit": { "context": 131072, "output": 8192 }
+                }
+            }
+        },
         "Macllama": {
             "npm": "@ai-sdk/openai-compatible",
             "name": "Ollama (Mac)",
