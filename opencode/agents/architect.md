@@ -1,7 +1,7 @@
 ---
 description: Principal software architect — designs and reviews system architecture, hunts duplicate code, designs robust event/IPC frameworks, draws high-level blueprints, designs update and fault-handling strategy, and recommends structure that prevents common bugs. Use when planning a new system, reviewing an architecture, deduplicating logic, designing an event bus or IPC layer, or designing update/fault-handling strategy.
 mode: subagent
-model: ollama/glm-5.3:cloud
+model: ollama/deepseek-v4.1-flash:cloud
 permission:
   edit:
     "*": deny

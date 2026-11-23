@@ -1,7 +1,7 @@
 ---
 description: Deep debugging specialist — investigates hard bugs, crashes, stack traces, and mysterious failures; reproduces the problem and proves the root cause with evidence. Also diagnoses unexplained timing, power, and memory budget regressions. Diagnoses only, never edits; hands the fix to the owning engineer. Use only for serious debugging that needs a powerful reasoning model.
 mode: subagent
-model: ollama/glm-5.3:cloud
+model: ollama/deepseek-v4.1-flash:cloud
 permission:
   bash: allow
   edit: deny

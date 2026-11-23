@@ -13,12 +13,15 @@ opencode, Claude Code, and Codex, whose models and settings differ.
 
 | Profile | Tier | Requires | opencode model | Agents |
 | --- | --- | --- | --- | --- |
-| `deep` | deep | tool_call | `ollama/glm-5.3:cloud` | `architect`, `debugger` |
+| `deep` | deep | tool_call | `ollama/deepseek-v4.1-flash:cloud` (temporary) | `architect`, `debugger` |
 | `fast` | fast | tool_call | `ollama/deepseek-v4.1-flash:cloud` | `code-reviewer`, `harness-engineer`, `tester`, `recruiter`, `researcher`, `product-designer` |
 | `vision` | fast | tool_call, vision | `ollama/deepseek-v4.1-flash:cloud` | `ui-designer`, `hardware-engineer` |
 | `inherit` | — | — | no model line | `ai`, `build`, `plan`, `challenger`, `security-reviewer`, `firmware-engineer`, `firmware-reviewer`, `python-engineer`, `web-engineer`, `toolchain-engineer`, `hil-tester`, `financial-researcher` |
 
-- **`deep`** — strongest reasoning; slow is acceptable.
+- **`deep`** — strongest reasoning; slow is acceptable. **Temporarily mapped to
+  `ollama/deepseek-v4.1-flash:cloud`** on opencode because of budget. It returns
+  to a strong model when one is available; the cost rules below still describe
+  the `deep` role, not the model currently behind it.
 - **`fast`** — low latency and cheap.
 - **`vision`** — `fast` plus a hard requirement for image input. Resolves to the
   same model as `fast` today. It exists as a guard: if the fast model is ever
@@ -32,8 +35,10 @@ Do not use `ollama/deepseek-v4-pro:cloud` for any agent.
 
 ### `deep` is expensive — spend it carefully
 
-`glm-5.3` is the slowest and most expensive model in the org. Only two agents
-carry it, and both must earn it:
+`glm-5.3` is the slowest and most expensive model in the org. While `deep` is
+pointed at the fast model, that cost is not being paid — but the discipline
+still applies, so `deep` snaps back to a strong model without a habit change.
+Only two agents carry `deep`, and both must earn it:
 
 - Give a `deep` agent the hard problem: the reasoning, the root cause, the
   architecture decision. That is what the cost buys.
@@ -51,7 +56,7 @@ carry it, and both must earn it:
 
 | Profile | opencode | Claude Code | Codex |
 | --- | --- | --- | --- |
-| `deep` | `ollama/glm-5.3:cloud` | inherit session | inherit session |
+| `deep` | `ollama/deepseek-v4.1-flash:cloud` (temporary) | inherit session | inherit session |
 | `fast` | `ollama/deepseek-v4.1-flash:cloud` | inherit session | inherit session |
 | `vision` | `ollama/deepseek-v4.1-flash:cloud` | inherit session | inherit session |
 | `inherit` | inherit session | inherit session | inherit session |
