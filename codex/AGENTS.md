@@ -38,6 +38,10 @@ without editing. Hand execution back to the normal working mode once the plan is
 approved. Design docs are written in normal mode — decision settled first, then
 `docs/` when the change crosses a boundary, then implementation.
 
+A posture change takes effect at the start of the next turn. Once the read-only
+posture is over, start the work it was blocking: do not repeat a refusal made
+under the previous posture, and do not tell the user to change mode again.
+
 Four primaries, one per department:
 
 - `build` — execution, and the default agent. Leads Software, Test, and Hardware.

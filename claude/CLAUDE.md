@@ -39,6 +39,10 @@ approved. Plan mode writes nothing; design docs are written in normal mode —
 decision settled first, then `docs/` when the change crosses a boundary, then
 implementation.
 
+A posture change takes effect at the start of the next turn. Once plan mode is
+off, start the work it was blocking: do not repeat a refusal made under the
+previous posture, and do not tell the user to leave plan mode again.
+
 Subagents dispatch with the **Agent** tool (formerly Task). Write the task as
 the subagent's whole context: it does not see this conversation. Dispatch
 independent parts in parallel, and delegate only independent subtasks.
