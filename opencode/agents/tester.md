@@ -1,7 +1,6 @@
 ---
 description: Designs, writes, and runs the project's tests — builds the test plan, writes host tests, runs the suite, reports coverage, and runs the configured static analysis when the plan names it as a verifier.
 mode: subagent
-model: ollama/deepseek-v4.1-flash:cloud
 permission:
   bash: allow
   edit:

@@ -1,7 +1,6 @@
 ---
 description: Defines what a product should do and why — user goals, feature scope, functional flows, edge cases, and testable acceptance criteria — as handoff-ready specs for architect, ui-designer, and the engineers. For a fielded device, also pins the maintenance window, update mechanism, and end-of-life/disposal policy. Use at the start of a new project or feature, before any technical or visual design.
 mode: subagent
-model: ollama/deepseek-v4.1-flash:cloud
 permission:
   edit:
     "*": deny

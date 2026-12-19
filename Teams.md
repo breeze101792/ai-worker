@@ -117,19 +117,18 @@ reachable by that department's head.
 
 ## Team roster
 
-Each agent runs a **model profile**, not a named model. The profile states what
-the role needs; `Models.md` maps it to a concrete model per tool. So one org
-definition works across opencode, Claude Code, and Codex even when their models
-and settings differ. The profiles are:
+Each agent carries a **model profile**, not a named model. No agent pins a model
+in any tool: opencode, Claude Code, and Codex all run the session model. The
+profile states what the role needs, and the `Model` column below names that
+profile. So one org definition works across the three tools. The profiles are:
 
 - `deep` — strongest reasoning, slow is acceptable.
 - `fast` — low latency and cheap.
 - `vision` — `fast` plus a hard requirement for image input.
-- `inherit` — no model pinned; follow whatever the session runs. Switch a
-  session to glm and an `inherit` agent runs glm.
+- `inherit` — needs nothing specific; follow whatever the session runs.
 
-Claude Code and Codex agents carry no `model` key, so a profile resolves to the
-session model there. See `Models.md` for the per-tool mapping.
+No profile selects a model by itself. See `Models.md` for which session model
+suits each profile.
 
 ### Leadership
 
@@ -140,8 +139,9 @@ session model there. See `Models.md` for the per-tool mapping.
 | `design` | primary | `inherit` | Head of the Design department. Turns an agreed decision into a build-ready design under `docs/` — product definition, software architecture, flows, front-end and back-end design, UI specs, and the reference mockup. Writes `docs/**` only, never source. Hands the `docs/` set to `build`. | A decision is settled and the change crosses a boundary, so the design must be written before implementation. |
 
 `plan` leads Research and Critique; `design` leads Design; `build` leads
-Software, Test, and Hardware. No primary pins a model, so all follow the
-session model. The teams under them are listed below.
+Software, Test, and Hardware. No agent pins a model, so every one of them,
+primaries and subagents alike, follows the session model. The teams under them
+are listed below.
 
 ### Software — build department
 

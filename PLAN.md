@@ -69,11 +69,10 @@ MISRA/ISO 26262/IEC 61508), and a `challenger` attack of the draft.
 One agent was added: **`hardware-engineer`** — a new **Hardware** pool under the
 **build** department. It is analysis-class: it reads and reviews schematics, PCB
 layouts, RTL/Verilog, datasheets, reference designs, and errata, and reports
-trade-offs; it never implements. It runs the **`vision`** profile (it must read
-images), and the opencode agent pins
-`ollama/deepseek-v4.1-flash:cloud`; the claude and codex agents carry no `model`
-key. It owns `docs/hardware/`, moved from `firmware-engineer`, which now hands
-board and target documentation to it and supplies the firmware side.
+trade-offs; it never implements. It carries the **`vision`** profile (it must
+read images). It runs the session model, so pick one that accepts images. It
+owns `docs/hardware/`, moved from `firmware-engineer`, which now hands board and
+target documentation to it and supplies the firmware side.
 
 Access: `edit: {"*": deny, "docs/hardware/**": allow}`, no `bash`, and fan-out
 through `explore`/`general` only. The `plan` pool grant is by omission from its
@@ -86,9 +85,10 @@ One agent was added: **`financial-researcher`** — a second member of the
 existing **Research** pool under the **Plan** department, with `researcher`. It
 applies the org's evidence discipline to finance: it establishes what is true
 from sources, then builds the financial model the decision needs. Its scope is
-securities, portfolios, and markets — not project budgeting. It runs the
-**`inherit`** profile, so it carries no `model` line in any tool; the claude and
-codex agents carry no `model` key either.
+securities, portfolios, and markets — not project budgeting. It carries the
+**`inherit`** profile, so it needs nothing specific and runs whatever session
+model is in use. No agent file in opencode, Claude Code, or Codex carries a
+`model` key, so `inherit` adds no requirement rather than removing one.
 
 Access: read-only on source. `edit: {"*": deny, "docs/**": allow}`, no `bash`,
 and fan-out through `explore`/`general` only. It writes `docs/research/`

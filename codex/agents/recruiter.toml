@@ -20,7 +20,7 @@ valid fields, file locations, and the hire checklist, for all three tools.
    - `description` present, one to two sentences, keyword-first.
    - `mode` exactly `primary`, `subagent`, or `all`. Codex has no mode key.
    - Apply the model for the spec's profile: `deep` → `ollama/glm-5.3:cloud`,
-     `fast` or `vision` → `ollama/deepseek-v4.1-flash:cloud`, `inherit` → no
+     `fast` or `vision` → `ollama/deepseek-v4.1-flash:1214-cloud`, `inherit` → no
      model line.
    - opencode: a `model` line carries the provider prefix; `permission` only
      the map you were handed; no `tools` key.

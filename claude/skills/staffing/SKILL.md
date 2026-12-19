@@ -51,11 +51,11 @@ in analysis mode only; `ai` draws Research and AI. `hardware-engineer` is the
 Hardware pool, and it is analysis-class: it reads and reviews hardware and
 writes `docs/hardware/`, never source.
 
-Each agent file carries its own mode, permissions, and model choice. The
-dispatch tables in each tool's rules file list who to call. The user's own work
-is embedded systems and Python, with personal stock and investment analysis
-also in scope via `financial-researcher`; web apps are delegated to
-`web-engineer` end to end.
+Each agent file carries its own mode and permissions. No agent file carries a
+`model` key; every agent runs the session model. The dispatch tables in each
+tool's rules file list who to call. The user's own work is embedded systems and
+Python, with personal stock and investment analysis also in scope via
+`financial-researcher`; web apps are delegated to `web-engineer` end to end.
 
 The agent files show what is actually installed in this tool — list the agents
 directories (glob) before hiring so you never duplicate a role or a name. The
@@ -102,11 +102,9 @@ Frontmatter fields (Claude Code schema):
 
 - `description` — required. One to two sentences, front-load the trigger
   keywords. Written to help other agents decide when to use it.
-- `model` — optional. Omit it so the agent uses the model configured for the
-  Claude Code session (the official/default model). Pick the role's profile
-  (`deep`, `fast`, `vision`, `inherit`) to agree on its cost class; every
-  profile resolves to the session model here. Pin an alias only when the role
-  genuinely needs a different model.
+- `model` — forbidden. An agent file never carries a `model` key, so every
+  agent runs the session model. There is no profile to choose and no alias to
+  pin.
 - `mode` — optional. `subagent` (= launched via Agent/task tool) is the safe
   default. `primary` for a selectable agent.
 - `tools` — optional comma-separated string restricting which tools the agent
@@ -120,7 +118,6 @@ Frontmatter fields (Claude Code schema):
 ---
 description: What the agent does and when to use it. One to two sentences.
 mode: subagent
-model: provider/model-id
 permission:
   edit: deny
 ---
@@ -128,29 +125,28 @@ permission:
 You are <name>. Write the full role definition here.
 ```
 
-Frontmatter fields (opencode schema): `name, model, variant, description,
+Frontmatter fields (opencode schema): `name, variant, description,
 mode, hidden, color, steps, options, disable, temperature, top_p, permission`.
 `permission` is a flat action or `{tool: action}` map, e.g. `edit: deny` for
-pure readers. Do NOT put a `prompt` key — the body is the prompt. Pick a
-profile for the role (`deep`, `fast`, `vision`, `inherit`) and apply its model;
-an `inherit` role has no `model` line. A pinned model carries a provider prefix
-(`ollama/glm-5.3:cloud`).
+pure readers. Do NOT put a `prompt` key — the body is the prompt. Do NOT put a
+`model` key either: no agent file pins a model, so every agent runs the session
+model.
 
 ## Hire workflow (the recruiting pipeline)
 
 A hire is not one file. It is a source agent file, two mirrors, three roster
-rows, a matrix entry, a model profile, and every dispatch list that names the
-role. Miss one and the hire is either invisible or dispatchable when it should
-not be. Do all of it in one pass.
+rows, a matrix entry, and every dispatch list that names the role. Miss one and
+the hire is either invisible or dispatchable when it should not be. Do all of it
+in one pass.
 
 1. **Interview.** `ai` talks to the user: what are they building, what is
    stuck, which team member is missing. Ground it in the current project
    (manifests, source), `foundation/USER.md`, and the existing agents. Never
    invent a tool or permission the user did not mention.
-2. **Propose.** Deliver the hire as a shortlist: name, role, model profile,
-   mode, permissions, location (project or global), and the job description
-   that becomes the body. Check the existing agent files first — no duplicate
-   names, no duplicate roles.
+2. **Propose.** Deliver the hire as a shortlist: name, role, mode,
+   permissions, location (project or global), and the job description that
+   becomes the body. Check the existing agent files first — no duplicate names,
+   no duplicate roles.
 3. **One-click approval.** Put the shortlist in a `question` tool call with a
    single approve option. Write no file before that click. If the user rejects
    with edits, adjust and re-confirm exactly once, then proceed.
@@ -163,9 +159,9 @@ not be. Do all of it in one pass.
    - `codex/agents/<name>.toml` — `name`, `description`,
      `developer_instructions`.
 5. **Validate.** YAML parses on every markdown file and `tomllib` on the TOML.
-   `description` present on all three. No `prompt` key. File name equals the
-   agent name. The body text matches across the three copies. A `model` line
-   only when the profile is not `inherit`.
+   `description` present on all three. No `prompt` key. No `model` key anywhere.
+   File name equals the agent name. The body text matches across the three
+   copies.
 6. **Introduce the hire.** Add one row to the owning table in all three rules
    files: `opencode/AGENTS.md`, `claude/CLAUDE.md`, and `codex/AGENTS.md`. Row
    shape: name, what it does, purpose, use when — kept consistent with the hire
@@ -173,7 +169,7 @@ not be. Do all of it in one pass.
    the only roster. `recruiter` never writes roster rows.
 7. **Wire the access matrix.** Three places change together:
    - `Teams.md` — the org tree, the pool membership table, the department
-     roster table with its model profile, and the permission table.
+     roster table, and the permission table.
    - `opencode/opencode.jsonc` — the `permission.task` block of every primary
      that must not dispatch the hire.
    - `opencode/agents/ai.md` — the same deny entries in the inline
@@ -182,8 +178,8 @@ not be. Do all of it in one pass.
    `build` needs no edit: `"*": "allow"` covers a new agent. `plan` grants
    analysis agents (reviewers, designers, hardware) by omission, so never add
    one there. The grant and its enforcement must not drift apart.
-8. **Set the model profile.** Add the hire to the matching profile row in
-   `Models.md`: `deep`, `fast`, `vision`, or `inherit`.
+8. **Leave the model alone.** The hire carries no `model` key. Every agent runs
+   the session model, so there is no profile to choose and nothing to record.
 9. **Name the hire in every dispatch list.** A hire no dispatcher names is
    never called. Check each of these:
    - `opencode/agents/build.md` — the dispatch target list, and the review step.
@@ -215,7 +211,6 @@ not be. Do all of it in one pass.
 | `codex/agents/<name>.toml` | Mirror with `developer_instructions` |
 | `opencode/AGENTS.md`, `claude/CLAUDE.md`, `codex/AGENTS.md` | One roster row in the owning department table |
 | `Teams.md` | Org tree, pool table, roster table, permission table |
-| `Models.md` | The model profile row |
 | `opencode/opencode.jsonc` | `permission.task` deny entries |
 | `opencode/agents/ai.md` | The same deny entries, inline |
 | `opencode/agents/build.md`, `plan.md`, `design.md` | Dispatch target lists |
@@ -232,7 +227,7 @@ proposing or writing:
 - Glob for agent files: `**/.claude/agents/**/*.md`, `claude/agents/*.md`,
   `**/.opencode/agent/**/*.md`, `**/.opencode/agents/**/*.md`, and the org
   repo's `opencode/agents/*.md`.
-- Read the `description`, `mode`, and `model` of the members you find (e.g.
+- Read the `description` and `mode` of the members you find (e.g.
   `tester`, `ai`, `recruiter` already exist — never rehire them).
 
 Hires awaiting a restart exist only as files too — there is no separate state.
@@ -251,14 +246,14 @@ Hires awaiting a restart exist only as files too — there is no separate state.
   `design` grants the designers, reviewers, and hardware agents by omission;
   `plan` grants the reviewers and hardware agents by omission and denies
   `product-designer` and `ui-designer` explicitly.
-- Claude Code: `model` is an alias (no provider prefix); `tools` is a
-  comma-separated list; no `permission`/`prompt` keys.
-- opencode: `mode` in `primary|subagent|all`; `model` has a provider prefix;
-  `description` present; `prompt` never a frontmatter key.
+- Claude Code: no `model` key and no `permission`/`prompt` keys; `tools` is a
+  comma-separated list.
+- opencode: `mode` in `primary|subagent|all`; no `model` key; `description`
+  present; `prompt` never a frontmatter key.
 - Both: filename = agent name (hyphen-separated); YAML parses (no unquoted
   `#`/`:`, consistent indentation, quotes on values with special chars).
 - Subagents run with the task tool by the main agent — keep their scope: one
   staff role, do one job per member.
 - Never add personal debate; the user said plain English only.
-- Do not fabricate tools, models, or permissions that don't exist in the
-  config — default to the minimal toolset when in doubt.
+- Do not fabricate tools or permissions that don't exist in the config —
+  default to the minimal toolset when in doubt.

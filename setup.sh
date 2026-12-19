@@ -93,7 +93,7 @@ TOOL_CODEX_AGENTSMD_DST="$HOME/.codex/AGENTS.md"
 TOOL_CODEX_CONFIG_DST="$HOME/.codex/config.toml"
 
 MODELS=(
-  "deepseek-v4.1-flash:cloud"
+  "deepseek-v4.1-flash:1214-cloud"
   "glm-5.3:cloud"
   "minimax-m3:cloud"
 )

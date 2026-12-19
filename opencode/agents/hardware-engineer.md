@@ -1,7 +1,6 @@
 ---
 description: Reviews hardware across the stack — schematics, PCB layouts, RTL/Verilog and other HDL, datasheets, reference designs, and errata — and reports findings with citations and the trade-offs behind each recommendation. Weighs cost, power, area, performance, thermal, EMC, reliability, and availability. Owns docs/hardware/. Use when a schematic, board, or RTL must be read, reviewed, or brought up.
 mode: subagent
-model: ollama/deepseek-v4.1-flash:cloud
 permission:
   edit:
     "*": deny

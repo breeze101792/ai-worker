@@ -31,9 +31,9 @@ The three tools do not share a file format, so each tool's files are hand-adapte
 copies of the same content. Edit the source, then re-link and restart the tool.
 
 - **opencode** is the richest format and the source of truth for agent design.
-  Its agents use YAML frontmatter with `mode`, `model`, `permission`, and a
-  markdown body that becomes the prompt. It has real primary agents, so the
-  department-head primaries (`build`, `plan`, `design`, `ai`) exist only here.
+  Its agents use YAML frontmatter with `mode`, `permission`, and a markdown body
+  that becomes the prompt. It has real primary agents, so the department-head
+  primaries (`build`, `plan`, `design`, `ai`) exist only here.
 - **Claude Code** agents are markdown with `description`, `mode`, and a `tools`
   list. It has no department-head primaries, so the main agent acts as the
   department head for every department. Agents carry no `model` key; they use
@@ -42,14 +42,13 @@ copies of the same content. Edit the source, then re-link and restart the tool.
   `developer_instructions`). Codex has no custom slash commands, so commands are
   converted to skills. Agents carry no `model` key; they inherit Codex's model.
 
-An agent runs a **model profile**, not a named model. The profile states what
-the role needs and `Models.md` maps it to a concrete model per tool, so one org
-definition works across tools whose models differ. The profiles are `deep`
-(strongest reasoning), `fast` (low latency, cheap), `vision` (`fast` plus a hard
-requirement for image input), and `inherit` (no model pinned; follow the session
-model). opencode agents pin a `model` line except `inherit` roles; Claude Code
-and Codex agents carry no `model` key and use each tool's own configured model,
-so we never pin another vendor's model in their files.
+An agent carries a **model profile**, not a named model. The profile states what
+the role needs, so one org definition works across tools whose models differ.
+The profiles are `deep` (strongest reasoning), `fast` (low latency, cheap),
+`vision` (`fast` plus a hard requirement for image input), and `inherit` (needs
+nothing specific; follow the session model). No agent file in any tool carries a
+`model` key, so every agent runs the session model; `Models.md` says which
+session model suits each profile.
 
 ## The org
 
@@ -91,8 +90,9 @@ draws a virtual team from them. An access matrix in `Teams.md` decides which
 primary may dispatch which pool; opencode enforces it through `permission.task`,
 while Claude Code and Codex treat it as binding on judgment.
 
-See `Teams.md` for the roster, access matrix, and profiles; `Models.md` for the
-model mapping; and the `staffing` skill for the hiring pipeline.
+See `Teams.md` for the roster, access matrix, and profiles; `Models.md` for
+which session model suits each profile; and the `staffing` skill for the hiring
+pipeline.
 
 ## How to use each tool
 

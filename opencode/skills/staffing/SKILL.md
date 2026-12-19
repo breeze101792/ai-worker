@@ -51,11 +51,11 @@ in analysis mode only; `ai` draws Research and AI. `hardware-engineer` is the
 Hardware pool, and it is analysis-class: it reads and reviews hardware and
 writes `docs/hardware/`, never source.
 
-Each agent file carries its own mode, permissions, and model line. The dispatch
-tables in each tool's rules file list who to call. The user's own work is
-embedded systems and Python, with personal stock and investment analysis also
-in scope via `financial-researcher`; web apps are delegated to `web-engineer`
-end to end.
+Each agent file carries its own mode and permissions. No agent file carries a
+`model` key; every agent runs the session model. The dispatch tables in each
+tool's rules file list who to call. The user's own work is embedded systems and
+Python, with personal stock and investment analysis also in scope via
+`financial-researcher`; web apps are delegated to `web-engineer` end to end.
 
 The agent files show what is actually installed in this tool — list the agents
 directories (glob) before hiring so you never duplicate a role or a name. The
@@ -90,7 +90,6 @@ a body. The body becomes the agent's prompt.
 ---
 description: What the agent does and when to use it. One to two sentences.
 mode: subagent
-model: provider/model-id
 permission:
   edit: deny
 ---
@@ -101,20 +100,17 @@ guardrails.
 
 ### Frontmatter allowed fields (schema)
 
-`name, model, variant, description, mode, hidden, color, steps, options,
+`name, variant, description, mode, hidden, color, steps, options,
 disable, temperature, top_p, permission`. Any other field is silently routed
 into `options` — avoid it. Rules:
 
 - `description` — required on every agent. One to two sentences, front-load
   the trigger keywords. Written to help other agents decide when to use it.
 - `mode` — required. One of `primary`, `subagent`, `all`. `primary` = a
-  selectable agent (needs a real model + tools). `subagent` = launched via the
+  selectable agent with its own tools. `subagent` = launched via the
   task tool; the main agent talks to the user.
-- `model` — pick the profile that matches the role's cost profile, then apply
-  its model. Profiles: `deep` (strongest reasoning, slow ok), `fast` (low
-  latency), `vision` (`fast` plus image input), `inherit` (no model line; follow
-  the session model). A pinned model carries a provider prefix:
-  `provider/model`. Never use `ollama/deepseek-v4-pro:cloud`.
+- No `model` key — an agent file never carries one, and every agent runs the
+  session model. A hire that arrives with a model profile drops it.
 - `permission` — flat action or `{tool: action}` map. Needed to lock down a
   hire: e.g. `edit: deny` for pure-readers, or allow for writers.
 - Do NOT put a `prompt` key in frontmatter — the body IS the prompt.
@@ -122,18 +118,18 @@ into `options` — avoid it. Rules:
 ## Hire workflow (the recruiting pipeline)
 
 A hire is not one file. It is a source agent file, two mirrors, three roster
-rows, a matrix entry, a model profile, and every dispatch list that names the
-role. Miss one and the hire is either invisible or dispatchable when it should
-not be. Do all of it in one pass.
+rows, a matrix entry, and every dispatch list that names the role. Miss one and
+the hire is either invisible or dispatchable when it should not be. Do all of it
+in one pass.
 
 1. **Interview.** `ai` talks to the user: what are they building, what is
    stuck, which team member is missing. Ground it in the current project
    (manifests, source), `foundation/USER.md`, and the existing agents. Never
    invent a tool or permission the user did not mention.
-2. **Propose.** Deliver the hire as a shortlist: name, role, model profile,
-   mode, permissions, location (project or global), and the job description
-   that becomes the body. Check the existing agent files first — no duplicate
-   names, no duplicate roles.
+2. **Propose.** Deliver the hire as a shortlist: name, role, mode,
+   permissions, location (project or global), and the job description that
+   becomes the body. Check the existing agent files first — no duplicate names,
+   no duplicate roles.
 3. **One-click approval.** Put the shortlist in a `question` tool call with a
    single approve option. Write no file before that click. If the user rejects
    with edits, adjust and re-confirm exactly once, then proceed.
@@ -146,9 +142,9 @@ not be. Do all of it in one pass.
    - `codex/agents/<name>.toml` — `name`, `description`,
      `developer_instructions`.
 5. **Validate.** YAML parses on every markdown file and `tomllib` on the TOML.
-   `description` present on all three. No `prompt` key. File name equals the
-   agent name. The body text matches across the three copies. A `model` line
-   only when the profile is not `inherit`.
+   `description` present on all three. No `prompt` key. No `model` key anywhere.
+   File name equals the agent name. The body text matches across the three
+   copies.
 6. **Introduce the hire.** Add one row to the owning table in all three rules
    files: `opencode/AGENTS.md`, `claude/CLAUDE.md`, and `codex/AGENTS.md`. Row
    shape: name, what it does, purpose, use when — kept consistent with the hire
@@ -156,7 +152,7 @@ not be. Do all of it in one pass.
    the only roster. `recruiter` never writes roster rows.
 7. **Wire the access matrix.** Three places change together:
    - `Teams.md` — the org tree, the pool membership table, the department
-     roster table with its model profile, and the permission table.
+     roster table, and the permission table.
    - `opencode/opencode.jsonc` — the `permission.task` block of every primary
      that must not dispatch the hire.
    - `opencode/agents/ai.md` — the same deny entries in the inline
@@ -167,8 +163,8 @@ not be. Do all of it in one pass.
    reviewers and hardware agents by omission and denies `product-designer` and
    `ui-designer` explicitly. The grant and its enforcement must not drift
    apart.
-8. **Set the model profile.** Add the hire to the matching profile row in
-   `Models.md`: `deep`, `fast`, `vision`, or `inherit`.
+8. **Leave the model alone.** The hire carries no `model` key. Every agent runs
+   the session model, so there is no profile to choose and nothing to record.
 9. **Name the hire in every dispatch list.** A hire no dispatcher names is
    never called. Check each of these:
    - `opencode/agents/build.md` — the dispatch target list, and the review step.
@@ -200,7 +196,6 @@ not be. Do all of it in one pass.
 | `codex/agents/<name>.toml` | Mirror with `developer_instructions` |
 | `opencode/AGENTS.md`, `claude/CLAUDE.md`, `codex/AGENTS.md` | One roster row in the owning department table |
 | `Teams.md` | Org tree, pool table, roster table, permission table |
-| `Models.md` | The model profile row |
 | `opencode/opencode.jsonc` | `permission.task` deny entries |
 | `opencode/agents/ai.md` | The same deny entries, inline |
 | `opencode/agents/build.md`, `plan.md`, `design.md` | Dispatch target lists |
@@ -216,7 +211,7 @@ proposing or writing:
 
 - Glob for agent files: `**/.opencode/agent/**/*.md`, `**/.opencode/agents/**/*.md`,
   and the org repo's `opencode/agents/*.md`.
-- Read the `description`, `mode`, and `model` of the members you find (e.g.
+- Read the `description` and `mode` of the members you find (e.g.
   `tester`, `ai`, `recruiter` already exist — never rehire them).
 
 Hires awaiting a restart exist only as files too — there is no separate state.
@@ -228,12 +223,12 @@ Hires awaiting a restart exist only as files too — there is no separate state.
   left behind is a bug, not a follow-up.
 - List the existing agent files before proposing — no duplicates.
 - Never overwrite an existing agent file without asking.
-- Validate: mode in `primary|subagent|all`; model has a provider prefix;
+- Validate: mode in `primary|subagent|all`; no `model` key on any agent file;
   `description` present; `prompt` never a frontmatter key; file name =
   agent name (hyphen-separated); YAML parses (no unquoted `#`/`:`, consistent
   indentation, quotes on the values that contain special chars).
 - Subagents run with the task tool by the main agent — keep their scope: one
   staff role, do one job per member.
 - Never add personal debate; user said plain English only.
-- Do not fabricate tools, permissions, or models that don't exist in the
-  config — default `permission` to omit when in doubt.
+- Do not fabricate tools or permissions that don't exist in the config —
+  default `permission` to omit when in doubt.

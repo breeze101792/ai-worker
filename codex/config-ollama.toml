@@ -18,7 +18,7 @@ sandbox_mode = "workspace-write"
 # Route every session to the local Ollama gateway, like claude/settings-ollama.json
 # does for Claude Code. Subagents inherit this, so orchestrator work runs on the
 # same model.
-model = "deepseek-v4.1-flash:cloud"
+model = "deepseek-v4.1-flash:1214-cloud"
 model_provider = "ollama-gw"
 
 # The gateway reports a 1048576-token window for this model via ollama's
