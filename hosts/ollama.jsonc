@@ -1,0 +1,77 @@
+// Host profile: ollama.
+//
+// One machine's provider set: an Ollama server running locally on this host.
+// `setup.sh render --host ollama` merges it over the general files under
+// opencode/, claude/, and codex/ and installs the result.
+//
+// Keys are each tool's own config keys, verbatim. A key the tool does not
+// define is a mistake in this file, not a new setting.
+
+{
+  // Ollama models `setup.sh pull` fetches on this host.
+  "pull": [
+    "deepseek-v4.1-flash:1214-cloud"
+  ],
+
+  // Merged into opencode/opencode.jsonc.
+  "opencode": {
+    "model": "ollama-local/deepseek-v4.1-flash:1214-cloud",
+    "provider": {
+      "ollama-local": {
+        "npm": "@ai-sdk/openai-compatible",
+        "name": "Ollama (localhost)",
+        "options": {
+          "baseURL": "http://127.0.0.1:11434/v1"
+        },
+        "models": {
+          "deepseek-v4.1-flash:1214-cloud": {
+            "name": "OLLAMA LOCAL: DeepSeek V4.1 Flash",
+            "attachment": true,
+            "tool_call": true,
+            "reasoning": true,
+            "limit": { "context": 1048576, "output": 32768 }
+          }
+        }
+      }
+    },
+    "policies": [
+      { "action": "provider.use", "resource": "*", "effect": "deny" },
+      { "action": "provider.use", "resource": "ollama-local", "effect": "allow" }
+    ]
+  },
+
+  // Deep-merged into the `env` block of claude/settings.json.
+  // Claude Code reaches the same local Ollama through its Anthropic-format
+  // endpoint, so the base URL carries no `/v1` suffix.
+  "claude": {
+    "env": {
+      "ANTHROPIC_AUTH_TOKEN": "ollama",
+      "ANTHROPIC_API_KEY": "",
+      "ANTHROPIC_BASE_URL": "http://127.0.0.1:11434",
+      "ANTHROPIC_DEFAULT_HAIKU_MODEL": "deepseek-v4.1-flash:1214-cloud",
+      "ANTHROPIC_DEFAULT_SONNET_MODEL": "deepseek-v4.1-flash:1214-cloud",
+      "ANTHROPIC_DEFAULT_OPUS_MODEL": "deepseek-v4.1-flash:1214-cloud",
+      "ANTHROPIC_DEFAULT_FABLE_MODEL": "deepseek-v4.1-flash:1214-cloud",
+      // Match the model's real window, or Claude Code compacts at the wrong point.
+      "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "1000000"
+    }
+  },
+
+  // Scalars replace the @@HOST_SCALARS@@ marker in codex/config.toml.
+  // model_providers becomes TOML tables at the end of that file.
+  // wire_api is `chat`: a local Ollama serves the Chat Completions API, not the
+  // Responses API.
+  "codex": {
+    "model": "deepseek-v4.1-flash:1214-cloud",
+    "model_provider": "ollama-local",
+    "model_context_window": 1000000,
+    "model_auto_compact_token_limit": 900000,
+    "model_providers": {
+      "ollama-local": {
+        "name": "Ollama localhost",
+        "base_url": "http://127.0.0.1:11434/v1",
+        "wire_api": "chat"
+      }
+    }
+  }
+}
