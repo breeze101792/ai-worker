@@ -14,7 +14,7 @@
   "pull": [
     "deepseek-v4.1-flash:1214-cloud",
     "glm-5.3:cloud",
-    "minimax-m3:cloud"
+    "glm-5.3-flash:cloud"
   ],
 
   // Merged into opencode/opencode.jsonc.
@@ -47,34 +47,6 @@
             "tool_call": true,
             "reasoning": true,
             "limit": { "context": 131072, "output": 8192 }
-          },
-          "gemma4:12b-it-qat": {
-            "name": "OLLAMA NAS: Gemma 4 12B IT QAT",
-            "attachment": true,
-            "tool_call": true,
-            "reasoning": true,
-            "limit": { "context": 262144, "output": 16384 }
-          },
-          "gemma4:e2b": {
-            "name": "OLLAMA NAS: Gemma 4 E2B",
-            "attachment": true,
-            "tool_call": true,
-            "reasoning": true,
-            "limit": { "context": 131072, "output": 16384 }
-          },
-          "inkling-2-mini:latest": {
-            "name": "OLLAMA NAS: Inkling 2 Mini",
-            "attachment": true,
-            "tool_call": true,
-            "reasoning": true,
-            "limit": { "context": 1048576, "output": 16384 }
-          },
-          "qwen3.8:27b-mtp-q4_K_M": {
-            "name": "OLLAMA NAS: Qwen 3.8 27B MTP Q4_K_M",
-            "attachment": true,
-            "tool_call": true,
-            "reasoning": true,
-            "limit": { "context": 262144, "output": 16384 }
           }
         }
       },
