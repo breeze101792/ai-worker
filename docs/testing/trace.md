@@ -25,6 +25,14 @@
 | REQ-TEST-019 | T-0008, T-0009 | covered |
 | REQ-TEST-020 | T-0001, T-0002, T-0003 | covered |
 | REQ-TEST-021 | T-0051, T-0066 | covered |
+| REQ-OVL-001 | T-0200, T-0202, T-0211; inspection: `setup.sh` passes its resolved folder as `--custom-dir` on every render | covered |
+| REQ-OVL-002 | T-0201, T-0203, T-0204 | covered |
+| REQ-OVL-003 | T-0201, T-0205 | covered |
+| REQ-OVL-004 | T-0206, T-0216 | covered |
+| REQ-OVL-005 | T-0207, T-0208, T-0215 | covered |
+| REQ-OVL-006 | T-0209 | covered |
+| REQ-OVL-007 | T-0210, T-0213, T-0214 | covered |
+| REQ-OVL-008 | T-0200, T-0201, T-0212 | covered |
 
 No requirement is unverified.
 
@@ -90,6 +98,17 @@ No requirement is unverified.
 | T-0180–T-0187 | REQ-UI-010 … REQ-UI-013 |
 | T-0188–T-0190 | REQ-UI-014 |
 | T-0161 | REQ-TEST-004 |
+| T-0200 | REQ-OVL-001, REQ-OVL-008 |
+| T-0201 | REQ-OVL-002, REQ-OVL-003, REQ-OVL-008 |
+| T-0202 | REQ-OVL-001 |
+| T-0203, T-0204 | REQ-OVL-002 |
+| T-0205 | REQ-OVL-003 |
+| T-0206, T-0216 | REQ-OVL-004 |
+| T-0207, T-0208, T-0215 | REQ-OVL-005 |
+| T-0209 | REQ-OVL-006 |
+| T-0210, T-0213, T-0214 | REQ-OVL-007 |
+| T-0211 | REQ-OVL-001 |
+| T-0212 | REQ-OVL-008 |
 
 ## Contract → test
 
@@ -107,3 +126,4 @@ No requirement is unverified.
 | IF-0003 sync-agents | T-0002, T-0100–T-0121 |
 | IF-0004a fake `ollama` | T-0030–T-0036, T-0130–T-0132 |
 | IF-0004b fake `opencode` | T-0056–T-0060, T-0150 |
+| IF-0005 overlay resolution, layout, link rules, hooks, Codex append | T-0200–T-0216 |

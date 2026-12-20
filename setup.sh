@@ -49,12 +49,23 @@ RENDER_TOOLS=(opencode claude codex)
 HOSTS_DIR="$SCRIPT_DIR/hosts"
 HOST_PROFILE_SUFFIX=".jsonc"
 HOST_NONE="none"
+
+# Custom overlay: a standalone folder outside the repo holding this machine's
+# system-prompt text (AGENTS.md) and skills (skills/<name>/). It can be absent.
+CUSTOM_LLM_ENV="CUSTOM_LLM_DIR"
+CUSTOM_LLM_DIR_NAME="custom_llm"
+CUSTOM_PROMPT_NAME="AGENTS.md"
+CUSTOM_SKILLS_DIR_NAME="skills"
+CUSTOM_LOCAL_NAME="LOCAL.md"
+CUSTOM_DIR=""
+CUSTOM_DIR_CANON=""
 # True when the user explicitly asked for `--host none`, so the renderer can
 # tell a deliberate downgrade from a forgotten --host.
 HOST_DOWNGRADE=false
 
 TOOL_CLAUDE_CLAUDE_MD_SRC="$SCRIPT_DIR/claude/CLAUDE.md"
 TOOL_CLAUDE_CLAUDE_MD_DST="$HOME/.claude/CLAUDE.md"
+TOOL_CLAUDE_CUSTOM_DST="$HOME/.claude/$CUSTOM_LOCAL_NAME"
 TOOL_CLAUDE_AGENTS_DIR_SRC="$SCRIPT_DIR/claude/agents"
 TOOL_CLAUDE_AGENTS_DIR_DST="$HOME/.claude/agents"
 TOOL_CLAUDE_COMMANDS_DIR_SRC="$SCRIPT_DIR/claude/commands"
@@ -62,6 +73,7 @@ TOOL_CLAUDE_COMMANDS_DIR_DST="$HOME/.claude/commands"
 TOOL_CLAUDE_SKILLS_DIR_DST="$HOME/.claude/skills"
 TOOL_OPENCODE_AGENTSMD_SRC="$SCRIPT_DIR/opencode/AGENTS.md"
 TOOL_OPENCODE_AGENTSMD_DST="$HOME/.config/opencode/AGENTS.md"
+TOOL_OPENCODE_CUSTOM_DST="$HOME/.config/opencode/$CUSTOM_LOCAL_NAME"
 TOOL_OPENCODE_AGENTS_SRC="$SCRIPT_DIR/opencode/agents"
 TOOL_OPENCODE_AGENTS_DST="$HOME/.config/opencode/agents"
 TOOL_OPENCODE_SKILLS_DIR_DST="$HOME/.config/opencode/skills"
@@ -140,6 +152,10 @@ Commands:
                     Each entry gets its own symlink in a real directory, so you
                     can keep a local skill beside the shared ones.
                     Select skill groups with --group or SKILL_GROUP.
+                    A standalone overlay folder is linked too: its AGENTS.md
+                    becomes ~/.config/opencode/LOCAL.md and ~/.claude/LOCAL.md,
+                    and its skills/ entries link beside the shared ones. The
+                    folder defaults to ../custom_llm; see CUSTOM_LLM_DIR.
   list-groups       List skill groups with their member counts and members
   sync [ARGS]       Check or propagate opencode agent changes into the Claude
                     Code and Codex mirrors. Defaults to a drift report.
@@ -197,6 +213,9 @@ Environment:
                     Same names as --host, e.g. HOST_PROFILE=nixlab
   SKILL_GROUP       Skill groups to link when --group is absent (default: all)
                     Comma-separated, e.g. SKILL_GROUP=core,web
+  CUSTOM_LLM_DIR    Standalone overlay folder holding AGENTS.md and skills/
+                    (default: the repository's sibling custom_llm). Read by
+                    link and render; absent means no overlay.
 
 Exit codes:
   0  Success; also a quit from the ui, and a plan printed by --print-plan
@@ -332,6 +351,7 @@ render_one() {
     [[ -z "$line" ]] && continue
     render_args+=("$line")
   done < <(host_render_args)
+  render_args+=(--custom-dir "$CUSTOM_DIR")
   case "$mode" in
     --dry-run|--check) render_args+=("$mode") ;;
     "")                render_args+=(--verify --backup-if-foreign) ;;
@@ -497,9 +517,10 @@ link_entries() {
   local depth="${4:-1}"
   local dry_run="${5:-}"
   local entry name target key replace_symlink=false src_canon repo_canon own
-  local target_canon in_src same_repo src_keys=""
+  local custom_canon target_canon in_src same_repo src_keys=""
   src_canon="$(canon_path "$src")"
   repo_canon="$(canon_path "$SCRIPT_DIR")"
+  custom_canon="$CUSTOM_DIR_CANON"
 
   # Names the source offers, space-delimited. Cleanup uses this so a dry run does
   # not report a link it has just predicted as stale: the target is still broken
@@ -558,6 +579,13 @@ link_entries() {
         "$src_canon"/*) own=true ;;
         "$repo_canon"/*) own=true ;;
       esac
+      # A custom-overlay link at a name the repo now offers is replaced in
+      # place, never backed up: the collision check decides that run.
+      if [[ -n "$custom_canon" ]]; then
+        case "$(canon_path "$(link_target "$target")")" in
+          "$custom_canon"/*) own=true ;;
+        esac
+      fi
     fi
 
     # In a dry-run migration the old symlink is still in place, so entries seen
@@ -591,6 +619,13 @@ link_entries() {
     name="$(basename "$target")"
     key="$(entry_group_name "$name")"
     target_canon="$(canon_path "$(link_target "$target")")"
+    # Overlay links are owned by the custom phase, never group-filtered and
+    # never removed here; the custom phase removes the stale ones.
+    if [[ -n "$custom_canon" ]]; then
+      case "$target_canon" in
+        "$custom_canon"/*) continue ;;
+      esac
+    fi
     in_src=false
     same_repo=false
     case "$target_canon" in
@@ -733,7 +768,183 @@ link_tool() {
     status=1
   done <<< "$pairs"
 
+  link_custom_overlay "$tool" "$dry_run"
   return $status
+}
+
+# Resolve the custom overlay folder once, to an absolute path with `..`
+# collapsed. The environment wins over the default sibling of the repo, so the
+# link phase and the renderer (which receives it as --custom-dir) agree even
+# through a symlinked checkout.
+resolve_custom_dir() {
+  local raw resolved
+  if [[ -n "${CUSTOM_LLM_DIR:-}" ]]; then
+    raw="$CUSTOM_LLM_DIR"
+  else
+    raw="$SCRIPT_DIR/../$CUSTOM_LLM_DIR_NAME"
+  fi
+  case "$raw" in
+    "~")   raw="$HOME" ;;
+    "~/"*) raw="$HOME/${raw#"~/"}" ;;
+  esac
+  case "$raw" in
+    /*) ;;
+    *) raw="$PWD/$raw" ;;
+  esac
+  # Resolve the folder itself, not only its parent: the overlay may be a
+  # symlink, and every link target and stale check compares against the real
+  # location.
+  if [[ -d "$raw" ]] && resolved="$( { cd "$raw" && pwd -P; } 2>/dev/null )"; then
+    CUSTOM_DIR="$resolved"
+  else
+    CUSTOM_DIR="$(canon_path "$raw")"
+  fi
+  CUSTOM_DIR_CANON="$CUSTOM_DIR"
+}
+
+# True when the link at $1 points under the custom overlay folder. A dangling
+# link still compares by its intended path, so a removed overlay is recognised.
+is_custom_link() {
+  local target
+  [[ -L "$1" ]] || return 1
+  target="$(canon_path "$(link_target "$1")")"
+  case "$target" in
+    "$CUSTOM_DIR_CANON"/*) return 0 ;;
+  esac
+  return 1
+}
+
+# Link one overlay entry. The overlay is optional, so a missing source is never
+# the exit-2 "Source not found" of a repo entry. Args:
+# <tool> <src> <dst> <dry-run>
+link_custom_one() {
+  local tool="$1" src="$2" dst="$3" dry_run="$4"
+
+  if [[ -L "$dst" ]] && \
+     [[ "$(canon_path "$(link_target "$dst")")" == "$(canon_path "$src")" ]]; then
+    info "Already linked ($tool): $dst -> $src"
+    return 0
+  fi
+
+  if [[ -L "$dst" ]]; then
+    warn "Replacing existing symlink: $dst"
+    [[ "$dry_run" == "--dry-run" ]] || rm "$dst"
+  elif [[ -e "$dst" ]]; then
+    warn "Existing entry at $dst (not our symlink). Backing up to ${dst}.bak"
+    if [[ "$dry_run" == "--dry-run" ]]; then
+      info "Would back up: $dst -> ${dst}.bak"
+    else
+      mv "$dst" "${dst}.bak"
+    fi
+  fi
+
+  if [[ "$dry_run" == "--dry-run" ]]; then
+    info "Would link ($tool): $dst -> $src"
+  else
+    mkdir -p "$(dirname "$dst")"
+    ln -sfn "$src" "$dst"
+    info "Linked ($tool): $dst -> $src"
+  fi
+}
+
+# Link the overlay prompt to one tool's fixed include path. With no
+# AGENTS.md, only a link into the overlay is removed; anything else stays.
+link_custom_prompt() {
+  local tool="$1" dst="$2" dry_run="$3"
+  local src="$CUSTOM_DIR/$CUSTOM_PROMPT_NAME"
+
+  if [[ -e "$src" ]]; then
+    link_custom_one "$tool" "$src" "$dst" "$dry_run"
+    return 0
+  fi
+  if is_custom_link "$dst"; then
+    warn "Removing stale custom link: $dst"
+    if [[ "$dry_run" == "--dry-run" ]]; then
+      info "Would remove: $dst"
+    else
+      rm "$dst"
+    fi
+  fi
+  return 0
+}
+
+# Link every overlay skill into one tool's real skill directory and remove the
+# ones whose source is gone. Not filtered by --group: these skills belong to
+# the user, not to the repo's groups.
+link_custom_skills() {
+  local tool="$1" dst="$2" dry_run="$3"
+  local entry name target src_dir
+  src_dir="$CUSTOM_DIR/$CUSTOM_SKILLS_DIR_NAME"
+
+  if [[ -d "$src_dir" ]]; then
+    for entry in "$src_dir"/*; do
+      [[ -d "$entry" ]] || continue
+      name="$(basename "$entry")"
+      [[ "$name" == .* ]] && continue
+      link_custom_one "$tool" "$entry" "$dst/$name" "$dry_run"
+    done
+  fi
+
+  [[ -d "$dst" ]] || return 0
+  for target in "$dst"/*; do
+    [[ -L "$target" ]] || continue
+    is_custom_link "$target" || continue
+    name="$(basename "$target")"
+    [[ -d "$src_dir/$name" ]] && continue
+    warn "Removing stale custom link: $target"
+    if [[ "$dry_run" == "--dry-run" ]]; then
+      info "Would remove: $target"
+    else
+      rm "$target"
+    fi
+  done
+}
+
+# Link the overlay prompt and skills for one tool. Args: <tool> [dry-run]
+link_custom_overlay() {
+  local tool="$1" dry_run="${2:-}"
+
+  case "$tool" in
+    opencode)
+      link_custom_prompt "$tool" "$TOOL_OPENCODE_CUSTOM_DST" "$dry_run"
+      link_custom_skills "$tool" "$TOOL_OPENCODE_SKILLS_DIR_DST" "$dry_run"
+      ;;
+    claude)
+      link_custom_prompt "$tool" "$TOOL_CLAUDE_CUSTOM_DST" "$dry_run"
+      link_custom_skills "$tool" "$TOOL_CLAUDE_SKILLS_DIR_DST" "$dry_run"
+      ;;
+    codex)
+      link_custom_skills "$tool" "$TOOL_CODEX_SKILLS_DIR_DST" "$dry_run"
+      ;;
+  esac
+  return 0
+}
+
+# Fail before anything is linked when an overlay skill name collides with a
+# shared repo skill, or with an own skill of a selected tool. One collision
+# stops the whole run: the user must rename the overlay skill.
+check_custom_skill_collisions() {
+  local tool entry name src_dir own codex_selected=false
+  src_dir="$CUSTOM_DIR/$CUSTOM_SKILLS_DIR_NAME"
+  [[ -d "$src_dir" ]] || return 0
+  for tool in ${TOOLS[@]+"${TOOLS[@]}"}; do
+    [[ "$tool" == "codex" ]] && codex_selected=true
+  done
+  for entry in "$src_dir"/*; do
+    [[ -d "$entry" ]] || continue
+    name="$(basename "$entry")"
+    [[ "$name" == .* ]] && continue
+    if compgen -G "$SHARED_SKILLS_DIR/*/$name" >/dev/null; then
+      err "Custom skill name collision: $name"
+      return 1
+    fi
+    own="$TOOL_CODEX_SKILLS_DIR_SRC/$name"
+    if $codex_selected && [[ -e "$own" || -L "$own" ]]; then
+      err "Custom skill name collision: $name"
+      return 1
+    fi
+  done
+  return 0
 }
 
 # Parse a comma-separated tool list into an array.
@@ -1010,6 +1221,7 @@ cmd_link() {
 
   require_renderer || return 1
   parse_tools "$tool_spec" || return 1
+  check_custom_skill_collisions || return 1
 
   local rc failed=0
   local opencode_linked=false
@@ -1202,6 +1414,10 @@ while [[ $i -lt ${#ARGS[@]} ]]; do
 done
 
 : "${COMMAND:=all}"
+
+# The overlay folder is resolved once for every command: the link phase links
+# from it and every renderer call receives it as --custom-dir.
+resolve_custom_dir
 
 # No arguments at all: on a terminal the picker is the front door, off one the
 # scriptable default stays `all`. A flags-only run still means `all`.

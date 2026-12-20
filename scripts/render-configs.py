@@ -46,11 +46,18 @@ deliberately.
 Requires Python 3.11+ for `tomllib`.
 
 Usage:
-    render-configs.py [--host NAME] [--repo DIR] [--check | --dry-run | --verify]
+    render-configs.py [--host NAME] [--repo DIR] [--custom-dir DIR]
+                      [--check | --dry-run | --verify]
                       [--backup-if-foreign] [TOOL...]
     render-configs.py --pull [--host NAME] [--repo DIR]
     render-configs.py --print-target TOOL
     render-configs.py --print-marker TOOL
+
+A standalone custom overlay folder, read for the Codex prompt only, resolves
+`--custom-dir`, then `CUSTOM_LLM_DIR`, then `<repo>/../custom_llm`. When it holds
+an `AGENTS.md`, the composed `developer_instructions` is the general value, one
+blank line, then the trimmed overlay text, written as one TOML string. The
+overlay is part of `--check` and `--dry-run` drift.
 
 TOOL is opencode, claude, or codex; the default is all three in that order.
 `--host none`, or no `--host`, composes the general source alone. `--pull`
@@ -108,6 +115,14 @@ TARGET_FILES = {
 TARGET_MODES = {"opencode": 0o600, "claude": 0o600, "codex": 0o644}
 HOSTS_DIR = "hosts"
 GENERAL_ONLY = "none"
+# The standalone custom overlay folder, read for the Codex prompt text.
+# `setup.sh` passes its resolved folder as --custom-dir; otherwise the
+# environment and then the default sibling path decide.
+CUSTOM_DIR_ENV = "CUSTOM_LLM_DIR"
+CUSTOM_DIR_NAME = "custom_llm"
+CUSTOM_PROMPT_NAME = "AGENTS.md"
+CODEX_DEVELOPER_KEY = "developer_instructions"
+DEVELOPER_ASSIGNMENT = re.compile(rf"^\s*{CODEX_DEVELOPER_KEY}\s*=")
 CODEX_MARKER = "# @@HOST_SCALARS@@"
 CODEX_NO_HOST_NOTE = (
     "# no host profile: Codex uses its own default provider and model"
@@ -608,8 +623,58 @@ def collapse_blank_lines(lines: list[str]) -> list[str]:
     return out
 
 
+def codex_developer_value(text: str) -> str:
+    """The general `developer_instructions` string, or "" when absent."""
+    try:
+        document = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"the general source does not parse ({exc})") from None
+    value = document.get(CODEX_DEVELOPER_KEY, "")
+    if not isinstance(value, str):
+        raise ConfigError(f"`{CODEX_DEVELOPER_KEY}` must be a string")
+    return value
+
+
+def apply_custom_prompt(
+    lines: list[str], general_value: str, custom_text: str, insert_at: int
+) -> list[str]:
+    """Rewrite `developer_instructions` with the overlay text appended.
+
+    The assignment is replaced with one TOML-encoded basic string, so an
+    overlay with quotes, backslashes, or newlines stays valid TOML. The general
+    source must keep that key on one basic-string line for that rewrite to be
+    possible.
+    """
+    combined = f"{general_value}\n\n{custom_text}" if general_value else custom_text
+    assignment = toml_assignment(CODEX_DEVELOPER_KEY, combined.rstrip())
+    matches = [
+        index
+        for index, line in enumerate(lines)
+        if DEVELOPER_ASSIGNMENT.match(line)
+    ]
+    if not matches:
+        return lines[:insert_at] + [assignment] + lines[insert_at:]
+    if len(matches) > 1:
+        raise ConfigError(
+            f"general source carries more than one `{CODEX_DEVELOPER_KEY}`"
+            " assignment"
+        )
+    index = matches[0]
+    expected = toml_assignment(CODEX_DEVELOPER_KEY, general_value)
+    if lines[index] != expected:
+        raise ConfigError(
+            f"keep `{CODEX_DEVELOPER_KEY}` on one basic-string line in the"
+            " general source; the custom overlay rewrites that assignment"
+        )
+    lines[index] = assignment
+    return lines
+
+
 def compose_codex(
-    text: str, host: dict[str, Any] | None, host_name: str | None
+    text: str,
+    host: dict[str, Any] | None,
+    host_name: str | None,
+    custom_text: str = "",
 ) -> str:
     lines = text.split("\n")
     markers = [
@@ -622,7 +687,11 @@ def compose_codex(
         )
     section = host_section("codex", host)
     check_marker_placement(lines, markers[0], bool(section.get(PROVIDER_TABLE)))
+    insert_at = markers[0]
     lines[markers[0] : markers[0] + 1] = codex_host_block(section)
+    if custom_text:
+        general_value = codex_developer_value(text)
+        lines = apply_custom_prompt(lines, general_value, custom_text, insert_at)
     body = "\n".join(collapse_blank_lines(lines))
     return f"{marker_line('codex', host_name)}\n{body}"
 
@@ -647,12 +716,13 @@ def render(
     repo: Path,
     host_name: str | None,
     host: dict[str, Any] | None,
+    custom_text: str = "",
 ) -> Rendered:
     source = repo / SOURCE_FILES[tool]
     try:
         section = host_section(tool, host)
         if tool == "codex":
-            text = compose_codex(read_text(source), host, host_name)
+            text = compose_codex(read_text(source), host, host_name, custom_text)
         else:
             general = load_jsonc(source)
             if not isinstance(general, dict):
@@ -670,9 +740,36 @@ def render_all(
     repo: Path,
     host_name: str | None,
     host: dict[str, Any] | None,
+    custom_text: str = "",
 ) -> list[Rendered]:
     """Compose and validate every target before the first one is touched."""
-    return [render(tool, repo, host_name, host) for tool in tools]
+    return [render(tool, repo, host_name, host, custom_text) for tool in tools]
+
+
+def resolve_custom_dir(repo: Path, explicit: str | None) -> Path:
+    """The custom overlay folder: --custom-dir, then the environment, then
+    the sibling of the repository. Absolute with `..` collapsed."""
+    if explicit:
+        raw = explicit
+    elif os.environ.get(CUSTOM_DIR_ENV):
+        raw = os.environ[CUSTOM_DIR_ENV]
+    else:
+        raw = str(repo.parent / CUSTOM_DIR_NAME)
+    return Path(os.path.abspath(os.path.expanduser(raw)))
+
+
+def custom_prompt(custom_dir: Path) -> str:
+    """The overlay prompt text, trimmed; empty when the folder has none."""
+    path = custom_dir / CUSTOM_PROMPT_NAME
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+    except UnicodeDecodeError as exc:
+        raise ConfigError(f"{path}: not valid UTF-8 ({exc.reason})") from None
+    except OSError as exc:
+        raise ConfigError(f"{path}: {exc.strerror}") from None
+    return text.strip()
 
 
 def load_host(repo: Path, host_name: str | None) -> dict[str, Any] | None:
@@ -917,8 +1014,9 @@ def cmd_check(
     host_name: str | None,
     host: dict[str, Any] | None,
     tools: list[str],
+    custom_text: str = "",
 ) -> int:
-    rendered = render_all(tools, repo, host_name, host)
+    rendered = render_all(tools, repo, host_name, host, custom_text)
     drifted = scan(rendered)
     scope = scope_label(tools)
     if drifted:
@@ -934,8 +1032,9 @@ def cmd_dry_run(
     host_name: str | None,
     host: dict[str, Any] | None,
     tools: list[str],
+    custom_text: str = "",
 ) -> int:
-    rendered = render_all(tools, repo, host_name, host)
+    rendered = render_all(tools, repo, host_name, host, custom_text)
     drifted = scan(rendered)
     scope = scope_label(tools)
     if not drifted:
@@ -1008,6 +1107,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help="host profile at hosts/NAME.jsonc (default: none)")
     parser.add_argument("--repo", metavar="DIR",
                         help="repository root (default: the script's parent)")
+    parser.add_argument("--custom-dir", metavar="DIR",
+                        help="custom overlay folder for the Codex prompt"
+                             " (default: $CUSTOM_LLM_DIR, else the repository's"
+                             " sibling custom_llm)")
     parser.add_argument("--check", action="store_true",
                         help="print a diff per drifted target, write nothing")
     parser.add_argument("--dry-run", action="store_true",
@@ -1044,11 +1147,18 @@ def main(argv: list[str]) -> int:
         if args.pull:
             return cmd_pull(host)
         tools = select_tools(args.tools)
+        # Only the Codex target consumes the overlay text; a broken AGENTS.md
+        # must not block a render of the other tools.
+        custom_text = ""
+        if "codex" in tools:
+            custom_text = custom_prompt(
+                resolve_custom_dir(repo, args.custom_dir)
+            )
         if args.check:
-            return cmd_check(repo, host_name, host, tools)
+            return cmd_check(repo, host_name, host, tools, custom_text)
         if args.dry_run:
-            return cmd_dry_run(repo, host_name, host, tools)
-        rendered = render_all(tools, repo, host_name, host)
+            return cmd_dry_run(repo, host_name, host, tools, custom_text)
+        rendered = render_all(tools, repo, host_name, host, custom_text)
         # Without --backup-if-foreign, `--verify` is a report: compose, verify,
         # install nothing. With it, verify is the install path's first step.
         if args.verify and not args.backup_if_foreign:

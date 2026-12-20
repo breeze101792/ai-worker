@@ -39,3 +39,21 @@
   `repo/`, `home/`, `bin/`, `*.log`.
 - A guard error (`HarnessError`) means the sandbox was not isolated: the case
   does not run at all. Never weaken a guard to make a case pass.
+
+## F5 — Add host-specific prompt text or skills
+
+- **Trigger:** the machine needs its own system-prompt text or personal
+  skills, outside this repo.
+- **Steps:**
+  1. Create `<repo>/../custom_llm/AGENTS.md` (plain markdown) and/or
+     `<repo>/../custom_llm/skills/<name>/SKILL.md`, or point `CUSTOM_LLM_DIR`
+     at another folder (F5 in `features/custom-llm.md`).
+  2. `bash setup.sh link opencode,claude,codex --host <host> --dry-run`.
+  3. `bash setup.sh link opencode,claude,codex --host <host>` and restart the
+     tools.
+- **Failure:** a name collision with a repo skill exits 1 with
+  `Custom skill name collision: <name>`; nothing from the overlay is linked
+  until the name is changed.
+- **Codex note:** Codex has no include file; its prompt text is rendered into
+  `~/.codex/config.toml`. Editing `AGENTS.md` later needs
+  `setup.sh render --host <host>` (or another `link`).

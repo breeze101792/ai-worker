@@ -254,6 +254,25 @@ no host over a machine that already has a host profile installed is refused
 (exit 2): a forgotten `--host` must not strip the provider out of a working
 setup. Pass `--host none` to downgrade on purpose.
 
+A standalone overlay folder adds this machine's own prompt text and skills
+without adding them to this repo. It defaults to `../custom_llm`; set
+`CUSTOM_LLM_DIR` to point elsewhere.
+
+```
+custom_llm/
+├── AGENTS.md                 extra system-prompt text
+└── skills/<name>/SKILL.md    one directory per personal skill
+```
+
+`setup.sh link` links the prompt to `~/.config/opencode/LOCAL.md` and
+`~/.claude/LOCAL.md`, and links every `skills/` entry flat into all three skill
+directories, beside the shared ones. opencode and Claude read the prompt through
+one fixed include each (`instructions` in `opencode.jsonc`, `@~/.claude/LOCAL.md`
+in `claude/CLAUDE.md`); Codex has no file include, so the renderer appends the
+text to `developer_instructions` and you must run `setup.sh render --host <host>`
+again after editing it. A missing overlay is a no-op. A skill name that collides
+with a repo skill stops the run with exit 1.
+
 Skills and commands are grouped. The group is a directory under `skills/`:
 `core` holds the skills that work anywhere and every command except `/webapp`,
 `web` holds `webapp-design` and `/webapp`, and `nas` holds the skills that call

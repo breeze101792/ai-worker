@@ -56,7 +56,8 @@ SANDBOX_TMP = "tmp"
 SANDBOX_MARKER = ".sandbox"
 SANDBOX_MARKER_TEXT = "claude-worker test sandbox: owned by tests/harness.py\n"
 ENV_FILE = "env.json"
-SNAPSHOT_ROOTS = (SANDBOX_HOME, SANDBOX_REPO, SANDBOX_BIN)
+SANDBOX_CUSTOM = "custom_llm"
+SNAPSHOT_ROOTS = (SANDBOX_HOME, SANDBOX_REPO, SANDBOX_BIN, SANDBOX_CUSTOM)
 
 # Root-anchored copy exclusions: `codex/skills/docs` is kept.
 ROOT_EXCLUDES = frozenset({".git", ".claude", ".codex", ".omx", "docs", "tests"})

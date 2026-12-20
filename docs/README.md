@@ -13,6 +13,7 @@ described in `README.md` at the repo root.
 | — | [requirements/requirements.md](requirements/requirements.md) | final |
 | — | [requirements/scope.md](requirements/scope.md) | final |
 | — | [requirements/flows.md](requirements/flows.md) | final |
+| — | [requirements/features/custom-llm.md](requirements/features/custom-llm.md) | final |
 | — | [architecture/overview.md](architecture/overview.md) | final |
 | MOD-0001 | [architecture/modules/harness.md](architecture/modules/harness.md) | final |
 | MOD-0002 | [architecture/modules/fakes.md](architecture/modules/fakes.md) | final |
@@ -26,7 +27,9 @@ described in `README.md` at the repo root.
 | ADR-0004 | [architecture/decisions/ADR-0004-no-product-change.md](architecture/decisions/ADR-0004-no-product-change.md) | final |
 | ADR-0005 | [architecture/decisions/ADR-0005-opt-in-real-verify.md](architecture/decisions/ADR-0005-opt-in-real-verify.md) | final |
 | ADR-0006 | [architecture/decisions/ADR-0006-bash-tui.md](architecture/decisions/ADR-0006-bash-tui.md) | final |
+| ADR-0007 | [architecture/decisions/ADR-0007-custom-overlay.md](architecture/decisions/ADR-0007-custom-overlay.md) | final |
 | IF-0001 | [contracts/cli.md](contracts/cli.md) | final |
+| IF-0005 | [contracts/cli.md](contracts/cli.md) | final |
 | IF-0004 | [contracts/fakes.md](contracts/fakes.md) | final |
 | — | [contracts/api.md](contracts/api.md) | N/A |
 | — | [contracts/schemas.md](contracts/schemas.md) | N/A |
@@ -57,6 +60,18 @@ runs it in the foreground. A bare `setup.sh` opens it on a terminal; tools are
 pre-checked from what is installed, and `core` alone is the default group. Screens are in [ui/screens.md](ui/screens.md);
 requirements REQ-UI-001…009 in
 [requirements/requirements.md](requirements/requirements.md); cases T-0160…T-0190.
+
+## Feature addition — custom overlay (`../custom_llm`)
+
+A standalone folder outside this repo holds host-local system-prompt text
+(`AGENTS.md`) and skills (`skills/<name>/`). `setup.sh link` links the prompt to
+`~/.config/opencode/LOCAL.md` and `~/.claude/LOCAL.md` and the skills flat into
+all three skill directories; `render-configs.py` appends the text to the Codex
+`developer_instructions`. The shared docs stay symlinks; the include hooks are
+one line in `opencode/opencode.jsonc` and `claude/CLAUDE.md`. Spec in
+[requirements/features/custom-llm.md](requirements/features/custom-llm.md),
+requirements REQ-OVL-001…008, contract IF-0005, decision ADR-0007, cases
+T-0200…T-0216.
 
 ## Open questions
 

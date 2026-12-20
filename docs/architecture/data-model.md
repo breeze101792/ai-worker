@@ -14,6 +14,7 @@ Nothing persists between cases.
 | `<sb>/bin/` | directory | the requested fakes only: `ollama` (0755), `opencode` (0755) |
 | `<sb>/tools/` | directory | symlinks to the resolved host paths of the fixed tool set A-5 |
 | `<sb>/tmp/` | directory | `TMPDIR` for the commands, so `tempfile.mkstemp` and `verify` scratch trees stay inside the sandbox |
+| `<sb>/custom_llm/` | directory, optional | default custom-overlay fixture location (`<repo>/../custom_llm`); created only by a case, never by `create()` |
 | `<sb>/ollama.log` | file, optional | one `pull <model>` argv line per fake `ollama` invocation |
 | `<sb>/opencode.log` | file, optional | one argv line per fake `opencode` invocation |
 | `<sb>/env.json` | file | the environment a case can patch before running commands |
@@ -58,8 +59,8 @@ values above and `HOME`-independent system paths resolved into `tools/`.
 ### Snapshot entry
 
 `snapshot()` returns `dict[str, Entry]` keyed by path relative to `<sb>`, for
-the entries under `home/`, `repo/`, and `bin/` (not those directories
-themselves), excluding `tmp/`, the fake logs, and `env.json`.
+the entries under `home/`, `repo/`, `bin/`, and `custom_llm/` (not those
+directories themselves), excluding `tmp/`, the fake logs, and `env.json`.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

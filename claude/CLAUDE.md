@@ -109,3 +109,7 @@ When you run as a subagent, delegate independent subtasks to your own subagents.
 only under `~/workspace/notes/agent/`, which is yours for durable notes that
 should survive a session. Never write to another folder under
 `~/workspace/notes/` unless the user asks you to.
+
+## Host overlay
+
+@~/.claude/LOCAL.md

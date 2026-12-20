@@ -10,6 +10,10 @@
   `testing/cases.md`.
 - The bash 3.2 static check (`README.md:183-185`).
 - One opt-in case for the real `opencode` verify path.
+- Custom overlay feature (`docs/requirements/features/custom-llm.md`):
+  `setup.sh link` linking the standalone `../custom_llm` prompt and skills, and
+  `render-configs.py` appending the overlay prompt to the Codex
+  `developer_instructions`. Cases T-0200…T-0216.
 
 ## Should-have
 
@@ -27,6 +31,9 @@
 | Windows | The scripts are POSIX shell. |
 | Refactoring the scripts for testability | Forbidden by REQ-TEST-018. |
 | Testing the agents' runtime behaviour | The subject is the three scripts. |
+| Creating or editing `../custom_llm` itself | The overlay folder is standalone and owned by the user; setup only reads it. |
+| Overlay agents, commands, or per-skill groups | The overlay carries `AGENTS.md` and `skills/` only (features/custom-llm.md). |
+| Verifying that the tools actually load `LOCAL.md` | Native include behaviour is established from tool docs/binaries (ADR-0007); the suite asserts what setup installs. |
 
 ## Assumptions
 
@@ -37,6 +44,7 @@
 | A-3 | The subject under test is the working tree, including uncommitted edits and untracked tracked-directory files. |
 | A-4 | The user's own host profiles (`hosts/*.jsonc`) are copied into the sandbox unchanged and carry no unexpanded `${NAME}` today (`hosts/nixlab.jsonc`, `hosts/ollama.jsonc`). A profile that references an unset variable makes tests that read all profiles fail loudly, not silently. |
 | A-5 | `bash`, `python3`, `basename`, `dirname`, `readlink`, `mkdir`, `rm`, `mv`, `ln`, `cat` exist on the host; they are the only external commands `setup.sh` calls. `scripts/setup-ui.sh` calls none besides `bash` (and `bash` only for `setup.sh list-groups` and the composed command). |
+| A-6 | opencode and Claude Code skip an unreadable include path; a symlink whose target is gone fails the read with ENOENT, which both treat the same as a missing file (researcher: opencode binary `readFileString` NotFound path; Claude Code memory loader `ENOENT` return). Loaded by the fixed `instructions` and `@` hooks in the general sources (ADR-0007). |
 
 ## Known product behaviour pinned, not fixed
 

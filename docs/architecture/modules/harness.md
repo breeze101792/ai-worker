@@ -67,7 +67,7 @@ never imports a case module.
 | --- | --- |
 | Purpose | capture the full sandbox tree for change comparison |
 | Parameters | none |
-| Returns | path (relative to `<sb>`) → `Entry(kind, mode, size, mtime_ns, digest, link)` for every entry under `home/`, `repo/`, and `bin/` below the directory itself. `tmp/`, the fake logs, and `env.json` are excluded: the verifier creates and removes scratch trees under `tmp/` on every run. |
+| Returns | path (relative to `<sb>`) → `Entry(kind, mode, size, mtime_ns, digest, link)` for every entry under `home/`, `repo/`, `bin/`, and `custom_llm/` below the directory itself. `tmp/`, the fake logs, and `env.json` are excluded: the verifier creates and removes scratch trees under `tmp/` on every run. |
 | Preconditions | none |
 | Postconditions | tree not modified |
 | Context | reads `lstat`, no symlink following |
