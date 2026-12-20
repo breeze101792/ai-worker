@@ -1,0 +1,30 @@
+#!/bin/sh
+# MOD-0002 fake `ollama` — see docs/contracts/fakes.md (IF-0004a).
+#
+# Records the full argv to $FAKE_OLLAMA_LOG when set, one space-joined line per
+# call. `pull` succeeds unless $FAKE_OLLAMA_FAIL is a non-zero status, in which
+# case it prints nothing and exits with that status. Any other subcommand is
+# recorded and exits 1: setup.sh only ever calls `pull`.
+#
+# No external command is used, so the closed PATH cannot affect the result.
+
+set -u
+
+record() {
+  if [ -n "${FAKE_OLLAMA_LOG:-}" ]; then
+    printf '%s\n' "$*" >> "$FAKE_OLLAMA_LOG"
+  fi
+}
+
+record "$@"
+
+if [ "${1:-}" != "pull" ]; then
+  exit 1
+fi
+
+if [ -n "${FAKE_OLLAMA_FAIL:-}" ] && [ "$FAKE_OLLAMA_FAIL" -ne 0 ] 2>/dev/null; then
+  exit "$FAKE_OLLAMA_FAIL"
+fi
+
+printf 'success\n'
+exit 0

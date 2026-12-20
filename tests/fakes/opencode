@@ -1,0 +1,56 @@
+#!/bin/sh
+# MOD-0002 fake `opencode` — see docs/contracts/fakes.md (IF-0004b).
+#
+# Emulates `opencode debug config --standalone --print-logs`, the verification
+# call render-configs.py makes. Records argv to $FAKE_OPENCODE_LOG when set.
+#
+# $FAKE_OPENCODE_MODE selects the outcome:
+#   ok           exit 0, print the config path                       (accepted)
+#   fail         exit 1, one diagnostic line on stderr              (rejected)
+#   noread       exit 0, print nothing                              (rejected)
+#   invalid      exit 0, print the path, stderr names kind=invalid  (rejected)
+#   unsupported  exit 0, print the path, stderr names kind=unsupported
+#
+# No external command is used, so the closed PATH cannot affect the result.
+
+set -u
+
+if [ -n "${FAKE_OPENCODE_LOG:-}" ]; then
+  printf '%s\n' "$*" >> "$FAKE_OPENCODE_LOG"
+fi
+
+if [ -z "${OPENCODE_CONFIG_DIR:-}" ]; then
+  printf 'fake-opencode: OPENCODE_CONFIG_DIR unset\n' >&2
+  exit 90
+fi
+
+config="$OPENCODE_CONFIG_DIR/opencode.jsonc"
+mode="${FAKE_OPENCODE_MODE:-ok}"
+
+case "$mode" in
+  ok)
+    printf '%s\n' "$config"
+    exit 0
+    ;;
+  fail)
+    printf 'fake-opencode: failed to load %s\n' "$config" >&2
+    exit 1
+    ;;
+  noread)
+    exit 0
+    ;;
+  invalid)
+    printf '%s\n' "$config"
+    printf 'configuration normalization diagnostic: kind=invalid: %s\n' "$config" >&2
+    exit 0
+    ;;
+  unsupported)
+    printf '%s\n' "$config"
+    printf 'configuration normalization diagnostic: kind=unsupported: %s\n' "$config" >&2
+    exit 0
+    ;;
+  *)
+    printf 'fake-opencode: unknown FAKE_OPENCODE_MODE=%s\n' "$mode" >&2
+    exit 91
+    ;;
+esac
