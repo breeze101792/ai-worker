@@ -89,20 +89,18 @@ SHARED_SKILLS_DIR="$SCRIPT_DIR/skills"
 #   web   webapp-design and its /webapp command
 #   nas   skills that call a service running on the NAS
 # `all` is the union of every group and is also the default.
+# Group tables are plain arrays and space-delimited name lists: macOS ships bash
+# 3.2, which has no `declare -A`.
 SKILL_GROUP_NAMES=(core web nas)
-declare -A SKILL_GROUP_COMMANDS=(
-  [core]="design docs hire implement review testarch"
-  [web]="webapp"
-  [nas]=""
-)
-# group -> space-separated members. Filled by load_skill_groups.
-declare -A SKILL_GROUPS=()
+# Members of each group, space-separated, in SKILL_GROUP_NAMES order. Filled by
+# load_skill_groups.
+SKILL_GROUPS=()
 SKILL_GROUPS_ALL=""
 
 # Active skill selection. SELECT_ALL keeps the default behaviour: link every
-# entry. Otherwise SELECTED holds the member names to link.
+# entry. Otherwise SELECTED holds the space-separated member names to link.
 SELECT_ALL=true
-declare -A SELECTED=()
+SELECTED=""
 
 # Where a group member may live. Skills sit one grouping level down, so the
 # glob reaches skills/<group>/<skill>; a command member exists as <name>.md.
@@ -306,11 +304,13 @@ render_target() {
 render_one() {
   local tool="$1"
   local mode="${2:-}"
-  local target
-  local -a render_args=() host_args=()
+  local target line
+  local -a render_args=()
 
-  mapfile -t host_args < <(host_render_args)
-  render_args+=("${host_args[@]+"${host_args[@]}"}")
+  while IFS= read -r line; do
+    [[ -z "$line" ]] && continue
+    render_args+=("$line")
+  done < <(host_render_args)
   case "$mode" in
     --dry-run|--check) render_args+=("$mode") ;;
     "")                render_args+=(--verify --backup-if-foreign) ;;
@@ -397,6 +397,15 @@ entry_group_name() {
   printf '%s\n' "${1%.md}"
 }
 
+# True when the member name is in the active skill selection. The lists are
+# space-delimited, so a member name must never contain a space.
+is_selected() {
+  case " $SELECTED " in
+    *" $1 "*) return 0 ;;
+  esac
+  return 1
+}
+
 # Canonicalize a path even when part of it is gone: resolve the deepest existing
 # ancestor, then append the missing tail. A broken link and its intended target
 # then still compare equal, across the repo's mount points.
@@ -467,17 +476,16 @@ link_entries() {
   local depth="${4:-1}"
   local dry_run="${5:-}"
   local entry name target key replace_symlink=false src_canon repo_canon own
-  local target_canon in_src same_repo
-  local -A src_keys=()
+  local target_canon in_src same_repo src_keys=""
   src_canon="$(canon_path "$src")"
   repo_canon="$(canon_path "$SCRIPT_DIR")"
 
-  # Names the source offers. Cleanup uses this so a dry run does not report a
-  # link it has just predicted as stale: the target is still broken until the
-  # real run replaces it.
+  # Names the source offers, space-delimited. Cleanup uses this so a dry run does
+  # not report a link it has just predicted as stale: the target is still broken
+  # until the real run replaces it.
   while IFS= read -r entry; do
     [[ -e "$entry" || -L "$entry" ]] || continue
-    src_keys["$(basename "$entry")"]=1
+    src_keys="$src_keys $(basename "$entry") "
   done < <(src_entries "$src" "$depth")
 
   if [[ -L "$dst" ]]; then
@@ -509,7 +517,7 @@ link_entries() {
     key="$(entry_group_name "$name")"
     target="$dst/$name"
 
-    if ! $SELECT_ALL && [[ -z "${SELECTED[$key]:-}" ]]; then
+    if ! $SELECT_ALL && ! is_selected "$key"; then
       info "Skipping ($tool, not in selected group): $target"
       continue
     fi
@@ -568,7 +576,7 @@ link_entries() {
       "$src_canon"/*) in_src=true; same_repo=true ;;
       "$repo_canon"/*) same_repo=true ;;
     esac
-    if $in_src && ! $SELECT_ALL && [[ -z "${SELECTED[$key]:-}" ]]; then
+    if $in_src && ! $SELECT_ALL && ! is_selected "$key"; then
       warn "Removing link not in selected group: $target"
       if [[ "$dry_run" == "--dry-run" ]]; then
         info "Would remove: $target"
@@ -583,7 +591,9 @@ link_entries() {
     if compgen -G "$SHARED_SKILLS_DIR/*/$name" >/dev/null; then
       continue
     fi
-    [[ -n "${src_keys[$name]:-}" ]] && continue
+    case "$src_keys" in
+      *" $name "*) continue ;;
+    esac
     [[ -e "$target" ]] && continue
     warn "Removing stale link (target gone): $target"
     if [[ "$dry_run" == "--dry-run" ]]; then
@@ -710,7 +720,7 @@ parse_tools() {
   local spec="$1"
   TOOLS=()
   IFS=',' read -r -a parts <<< "$spec"
-  for t in "${parts[@]}"; do
+  for t in ${parts[@]+"${parts[@]}"}; do
     t="${t// /}"  # trim spaces
     [[ -z "$t" ]] && continue
     TOOLS+=("$t")
@@ -745,16 +755,39 @@ group_exists() {
   return 1
 }
 
+# Command members of a group. Commands are static and ship with the repo.
+skill_group_commands() {
+  case "$1" in
+    core) printf '%s' "design docs hire implement review testarch" ;;
+    web)  printf '%s' "webapp" ;;
+    nas)  printf '%s' "" ;;
+    *)    return 1 ;;
+  esac
+}
+
+# Space-separated members of a group. Fails for a name that is not a group.
+skill_group_members() {
+  local idx
+  for idx in "${!SKILL_GROUP_NAMES[@]}"; do
+    if [[ "${SKILL_GROUP_NAMES[$idx]}" == "$1" ]]; then
+      printf '%s' "${SKILL_GROUPS[$idx]:-}"
+      return 0
+    fi
+  done
+  return 1
+}
+
 # Build SKILL_GROUPS from the tree: a group's skills are the directories under
-# skills/<group>; its commands are the ones listed in SKILL_GROUP_COMMANDS. A
+# skills/<group>; its commands are the ones listed in skill_group_commands. A
 # missing group directory is an empty group. A member name may belong to one
 # group only, because group selection keys on the bare name.
 load_skill_groups() {
-  local group entry members name
-  local -A seen=()
+  local idx group entry members name commands
+  local seen=" "
   SKILL_GROUPS=()
   SKILL_GROUPS_ALL=""
-  for group in "${SKILL_GROUP_NAMES[@]}"; do
+  for idx in "${!SKILL_GROUP_NAMES[@]}"; do
+    group="${SKILL_GROUP_NAMES[$idx]}"
     members=""
     for entry in "$SHARED_SKILLS_DIR/$group"/*; do
       [[ -e "$entry" || -L "$entry" ]] || continue
@@ -762,15 +795,23 @@ load_skill_groups() {
       [[ "$name" == .* ]] && continue
       members+="$name "
     done
-    members+="${SKILL_GROUP_COMMANDS[$group]:-}"
-    SKILL_GROUPS[$group]="${members% }"
-    SKILL_GROUPS_ALL+="${SKILL_GROUPS[$group]} "
-    for name in ${SKILL_GROUPS[$group]}; do
-      if [[ -n "${seen[$name]:-}" ]]; then
-        err "Duplicate group member: $name"
-        return 1
-      fi
-      seen[$name]=1
+    # A group named in SKILL_GROUP_NAMES without an arm here would silently
+    # lose its command members, so refuse instead.
+    if ! commands="$(skill_group_commands "$group")"; then
+      err "No command list for group: $group"
+      return 1
+    fi
+    members+="$commands"
+    SKILL_GROUPS[$idx]="${members% }"
+    SKILL_GROUPS_ALL+="${SKILL_GROUPS[$idx]} "
+    for name in ${SKILL_GROUPS[$idx]}; do
+      case "$seen" in
+        *" $name "*)
+          err "Duplicate group member: $name"
+          return 1
+          ;;
+      esac
+      seen="$seen$name "
     done
   done
   SKILL_GROUPS_ALL="${SKILL_GROUPS_ALL% }"
@@ -789,7 +830,7 @@ check_group_coverage() {
       [[ "$member" == "$name" ]] && found=true
     done
     if ! $found; then
-      err "Skill $name is in no group; name it in SKILL_GROUP_COMMANDS"
+      err "Skill $name is in no group; add it to a group list in skill_group_commands in setup.sh"
       return 1
     fi
   done
@@ -814,7 +855,7 @@ check_skill_collisions() {
 # Resolve a comma-separated group spec into SELECT_ALL / SELECTED.
 # Errors on an unknown group, an empty name, or a missing member.
 parse_skill_groups() {
-  local spec="$1" part name member rest has_all=false name_count=0
+  local spec="$1" part name member rest has_all=false name_count=0 group_members
   local -a names others members
   rest="$spec"
   while :; do
@@ -844,7 +885,7 @@ parse_skill_groups() {
   fi
   if $has_all; then
     read -r -a members <<< "$SKILL_GROUPS_ALL"
-    for member in "${members[@]}"; do
+    for member in ${members[@]+"${members[@]}"}; do
       if ! member_exists "$member"; then
         err "Skill group 'all' references missing member: $member"
         return 1
@@ -859,13 +900,17 @@ parse_skill_groups() {
       err "Unknown skill group: $name (available: ${SKILL_GROUP_NAMES[*]}, all)"
       return 1
     fi
-    read -r -a members <<< "${SKILL_GROUPS[$name]}"
-    for member in "${members[@]}"; do
+    if ! group_members="$(skill_group_members "$name")"; then
+      err "Unknown skill group: $name"
+      return 1
+    fi
+    read -r -a members <<< "$group_members"
+    for member in ${members[@]+"${members[@]}"}; do
       if ! member_exists "$member"; then
         err "Skill group '$name' references missing member: $member"
         return 1
       fi
-      SELECTED[$member]=1
+      SELECTED="${SELECTED:+$SELECTED }$member"
     done
   done
 }
@@ -874,11 +919,11 @@ parse_skill_groups() {
 resolve_skill_groups() {
   local spec=""
   SELECT_ALL=false
-  SELECTED=()
+  SELECTED=""
   load_skill_groups || return 1
   if $GROUP_FLAG_SET; then
     spec="$GROUP_SPEC"
-  elif [[ -v SKILL_GROUP ]]; then
+  elif [[ -n "${SKILL_GROUP+set}" ]]; then
     spec="$SKILL_GROUP"
   else
     SELECT_ALL=true
@@ -896,7 +941,7 @@ resolve_host() {
   HOST_DOWNGRADE=false
   if $HOST_FLAG_SET; then
     HOST="$HOST_SPEC"
-  elif [[ -v HOST_PROFILE ]]; then
+  elif [[ -n "${HOST_PROFILE+set}" ]]; then
     HOST="$HOST_PROFILE"
   fi
   if [[ "$HOST" == "$HOST_NONE" ]]; then
@@ -925,11 +970,12 @@ host_render_args() {
 }
 
 cmd_list_groups() {
-  local group groups_members
+  local idx group groups_members
   local -a members
   load_skill_groups || return 1
-  for group in "${SKILL_GROUP_NAMES[@]}"; do
-    groups_members="${SKILL_GROUPS[$group]}"
+  for idx in "${!SKILL_GROUP_NAMES[@]}"; do
+    group="${SKILL_GROUP_NAMES[$idx]}"
+    groups_members="${SKILL_GROUPS[$idx]}"
     read -r -a members <<< "$groups_members"
     printf '%s  %d  %s\n' "$group" "${#members[@]}" "$groups_members"
   done

@@ -176,6 +176,10 @@ The org is the same everywhere, but each tool exposes it differently.
 
 ## Setup and sync
 
+`setup.sh` runs on bash 3.2, the system shell on macOS, so `./setup.sh` works
+without installing a newer bash. Keep it that way: no `declare -A`, no
+`mapfile`, no `[[ -v ]]`.
+
 ```bash
 # link one tool, naming the host profile that supplies the model provider
 bash setup.sh link opencode --host nixlab
