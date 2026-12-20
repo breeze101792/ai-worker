@@ -86,6 +86,10 @@ No requirement is unverified.
 | T-0131 | REQ-TEST-007 |
 | T-0140–T-0143 | REQ-TEST-016 |
 | T-0150 | REQ-TEST-017 |
+| T-0160–T-0172 | REQ-UI-001 … REQ-UI-009, REQ-TEST-005 |
+| T-0180–T-0187 | REQ-UI-010 … REQ-UI-013 |
+| T-0188–T-0190 | REQ-UI-014 |
+| T-0161 | REQ-TEST-004 |
 
 ## Contract → test
 
@@ -98,6 +102,7 @@ No requirement is unverified.
 | IF-0001 `list-groups` | T-0003, T-0092 |
 | IF-0001 `sync` rewrites and helper lookup | T-0001, T-0118, T-0119 |
 | IF-0001 `all` | T-0130–T-0132 |
+| IF-0001 `ui`, `--print-plan`, bare entry | T-0160–T-0190 |
 | IF-0002 render-configs modes and rules | T-0040–T-0069 |
 | IF-0003 sync-agents | T-0002, T-0100–T-0121 |
 | IF-0004a fake `ollama` | T-0030–T-0036, T-0130–T-0132 |

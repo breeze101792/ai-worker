@@ -1,13 +1,14 @@
 """MOD-0003 — static check for bash-4-or-newer constructs.
 
-`setup.sh` must run on the system bash 3.2 of macOS (`README.md:183-185`). This
+`setup.sh` and `scripts/setup-ui.sh` must run on the system bash 3.2 of macOS
+(`README.md:183-185`). This
 module holds the documented rule table and one pure function over file text; it
 does not parse bash and does not claim the script is otherwise correct.
 
 See `docs/architecture/modules/bash32-lint.md`. The rule labels are the
 `Construct` names of that document's table.
 
-Public names: `RULES`, `violations()`, `SETUP_SH`, `read_checked_in()`.
+Public names: `RULES`, `violations()`, `SETUP_SH`, `UI_SH`, `read_checked_in()`.
 """
 
 from __future__ import annotations
@@ -15,9 +16,10 @@ from __future__ import annotations
 import os
 import re
 
-# The checked-in script this check targets, relative to the repository root the
+# The checked-in scripts this check targets, relative to the repository root the
 # caller passes in. Reading is the caller's file access, not this module's.
 SETUP_SH = "setup.sh"
+UI_SH = "scripts/setup-ui.sh"
 
 # One row per banned construct: (label, compiled pattern). The labels are the
 # `Construct` column of the MOD-0003 table. A construct with no evidence of use
@@ -32,6 +34,11 @@ RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("`;;&` / `;&` fallthrough", re.compile(r";;?&[ \t]*$")),
     ("`|&` pipe", re.compile(r"\|&")),
     ("nameref", re.compile(r"declare\s+-[a-zA-Z]*n")),
+    # bash 3.2 accepts an integer `-t` only (MOD-0004, ADR-0006).
+    ("fractional read -t", re.compile(r"\bread\b[^;|]*\s-t\s+[0-9]*\.[0-9]")),
+    # `realpath` is not on macOS by default, so a script that must run there
+    # cannot call it (MOD-0004: paths come from `cd` + `pwd`).
+    ("realpath", re.compile(r"\brealpath\b")),
 )
 
 COMMENT_PREFIX = "#"

@@ -155,7 +155,15 @@ Commands:
                     model ID a host profile names fails it (exit 1).
                     --tool claude|codex|both must come after the action word,
                     e.g. \`sync apply <agent> --tool codex\`.
-  all [TOOLS]       Run pull + link (default if no command given)
+  all [TOOLS]       Run pull + link. The default when setup.sh is given no
+                    arguments and is not on a terminal.
+  ui                Interactive picker: choose the host, tools, groups, and
+                    mode, review the exact command, run it, and report what its
+                    exit code means. --host, --group, HOST_PROFILE, and
+                    SKILL_GROUP seed the first screen; none of them is applied
+                    here. This is what a bare \`setup.sh\`, with no arguments, on
+                    a terminal opens. Needs a terminal unless --print-plan is
+                    given.
   help              Show this help message
 
 Options:
@@ -180,6 +188,9 @@ Options:
                       all   every group (the default)
                     \`all\` cannot be combined with another group.
                     Ignored by pull, sync, and help.
+  --print-plan      Print the command line ui would run for each selectable
+                    mode, one per line, and exit without a terminal. Valid only
+                    with ui.
 
 Environment:
   HOST_PROFILE      Host profile to use when --host is absent (default: none)
@@ -188,11 +199,15 @@ Environment:
                     Comma-separated, e.g. SKILL_GROUP=core,web
 
 Exit codes:
-  0  Success
-  1  Drift under --check or a sync check, a failed audit, or a usage error
-  2  Compose, validate, verify, or IO error
+  0  Success; also a quit from the ui, and a plan printed by --print-plan
+  1  Drift under --check or a sync check, a failed audit, or a usage error;
+     a bad ui seed (--host/--group), or no terminal for ui
+  2  Compose, validate, verify, or IO error; a ui discovery or IO failure
+  130  ui interrupted with Ctrl-C at a menu screen
+  143  ui terminated by SIGTERM at a menu screen
 
 Examples:
+  $(basename "$0")  the picker on a terminal, all otherwise
   $(basename "$0") render --host nixlab
   $(basename "$0") render --host nixlab --check
   $(basename "$0") render --host nixlab --dry-run
@@ -209,6 +224,8 @@ Examples:
   $(basename "$0") link claude,opencode
   $(basename "$0") all claude,opencode
   $(basename "$0") all claude --dry-run
+  $(basename "$0") ui
+  $(basename "$0") ui --host nixlab --print-plan
 EOF
 }
 
@@ -1060,10 +1077,38 @@ cmd_sync() {
   python3 "$helper" "$@"
 }
 
+# Interactive front end. It composes an argv and runs it; every rule stays in
+# scripts/setup-ui.sh (MOD-0004). The host and group specs are forwarded raw:
+# the UI is the only validator of its own seeds. A missing helper is an IO
+# failure, which the ui exit-code table puts at 2.
+cmd_ui() {
+  local helper="$SCRIPT_DIR/scripts/setup-ui.sh"
+  if [[ ! -f "$helper" ]]; then
+    err "UI helper not found: $helper"
+    return 2
+  fi
+  local -a ui_args=()
+  if $HOST_FLAG_SET; then
+    ui_args+=(--host "$HOST_SPEC")
+  fi
+  if $GROUP_FLAG_SET; then
+    ui_args+=(--group "$GROUP_SPEC")
+  fi
+  if $DRY_RUN; then
+    ui_args+=(--dry-run)
+  fi
+  if $UI_PRINT_PLAN; then
+    ui_args+=(--print-plan)
+  fi
+  bash "$helper" ${ui_args[@]+"${ui_args[@]}"}
+}
+
 # --- arg parsing ---
 DRY_RUN=false
 CHECK=false
+UI_PRINT_PLAN=false
 COMMAND=""
+COMMAND_SET=false
 LINK_TOOLS=""
 SYNC_ARGS=()
 GROUP_SPEC=""
@@ -1090,7 +1135,8 @@ while [[ $i -lt ${#ARGS[@]} ]]; do
   case "$arg" in
     --dry-run) DRY_RUN=true ;;
     --check) CHECK=true ;;
-    -h|--help) COMMAND="help" ;;
+    --print-plan) UI_PRINT_PLAN=true ;;
+    -h|--help) COMMAND="help"; COMMAND_SET=true ;;
     --host)
       if $HOST_FLAG_SET; then
         err "Unexpected extra --host argument"
@@ -1133,7 +1179,7 @@ while [[ $i -lt ${#ARGS[@]} ]]; do
       GROUP_SPEC="${arg#--group=}"
       GROUP_FLAG_SET=true
       ;;
-    pull|render|link|all|list-groups|sync|help) COMMAND="$arg" ;;
+    pull|render|link|all|list-groups|sync|ui|help) COMMAND="$arg"; COMMAND_SET=true ;;
     *)
       # First non-command, non-flag arg is the optional tool list for link/all
       if [[ -z "$COMMAND" ]]; then
@@ -1157,10 +1203,23 @@ done
 
 : "${COMMAND:=all}"
 
+# No arguments at all: on a terminal the picker is the front door, off one the
+# scriptable default stays `all`. A flags-only run still means `all`.
+if ! $COMMAND_SET && [[ $# -eq 0 && -t 0 && -t 1 ]]; then
+  COMMAND="ui"
+fi
+
 # --check reports drift and is meaningful only for render; on any other command
 # it would install or pull while saying nothing.
 if $CHECK && [[ "$COMMAND" != "render" ]]; then
   err "--check is only valid with render (it reports drift and exits 1)"
+  exit 1
+fi
+
+# --print-plan only shapes the picker's output; on any other command it would
+# be silently ignored.
+if $UI_PRINT_PLAN && [[ "$COMMAND" != "ui" ]]; then
+  err "--print-plan is only valid with ui (it prints the picker's plan)"
   exit 1
 fi
 
@@ -1184,5 +1243,6 @@ case "$COMMAND" in
   link)  cmd_link "$DRY_FLAG" ;;
   list-groups) cmd_list_groups ;;
   sync)  cmd_sync "${SYNC_ARGS[@]+"${SYNC_ARGS[@]}"}" ;;
+  ui)    cmd_ui ;;
   all)   cmd_all "$DRY_FLAG" ;;
 esac

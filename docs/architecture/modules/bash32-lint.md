@@ -18,8 +18,10 @@ elsewhere.
 ### SETUP_SH
 
     SETUP_SH = "setup.sh"
+    UI_SH = "scripts/setup-ui.sh"
 
-The file name the rule check applies to.
+The file names the rule check applies to. `UI_SH` was added with MOD-0004;
+`setup.sh ui` runs on the same bash 3.2 as `setup.sh`.
 
 ### RULES
 
@@ -71,6 +73,8 @@ if it ever fires falsely.
 | `;;&` / `;&` fallthrough | `;;&` and `;&` at end of line | bash 4.0 |
 | `\|&` pipe | `[\|]&` | bash 4.0 |
 | nameref | `declare\s+-[a-zA-Z]*n` | bash 4.3 |
+| fractional `read -t` | `\bread\b[^;|]*\s-t\s+[0-9]*\.[0-9]` | bash 3.2 rejects it |
+| `realpath` | `\brealpath\b` | absent on macOS by default |
 
 Lines whose first non-blank character is `#` are skipped, so a comment that
 names a banned construct does not fail. A match inside a quoted string still
@@ -110,4 +114,5 @@ Linear in file size; a few hundred kilobytes of regex scans.
 | Clean file returns no findings | host case | T-0141 |
 | Each rule matches its fixture and ignores a comment | host case | T-0142 |
 | `setup.sh` as shipped is clean | host case | T-0141 |
+| `scripts/setup-ui.sh` as shipped is clean | host case | T-0168 |
 | `bash -n setup.sh` exits 0 | host case | T-0140 |

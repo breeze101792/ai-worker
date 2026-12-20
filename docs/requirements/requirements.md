@@ -39,3 +39,22 @@ Every requirement is individually testable. Test IDs refer to
 | REQ-TEST-015 | `${NAME}` in a host profile expands when set, including nested values. When unset or empty the command exits 2 naming the profile, the key path, and the variable, and installs nothing. | T-0048, T-0049, T-0050 |
 | REQ-TEST-017 | A case gated on `RUN_REAL_VERIFY=1` runs the real `opencode` binary against a scratch XDG tree. The default run skips it and reports the skip. | T-0150 |
 | REQ-TEST-021 | `setup render` renders one tool per process in the order opencode, claude, codex: a failure in one tool leaves earlier tools installed, later tools untouched, and the failing tool's target unwritten. | T-0051, T-0066 |
+
+## Interactive setup front end (`setup.sh ui`, MOD-0004)
+
+| ID | Requirement | Verified by |
+| --- | --- | --- |
+| REQ-UI-001 | `setup ui` without a terminal on stdin or stdout, or with `TERM=dumb`, prints `ui needs a terminal` and exits 1, writing nothing. | T-0160 |
+| REQ-UI-002 | `setup ui --print-plan` prints one `bash <repo>/setup.sh …` line per selectable mode, in mode order, needing no TTY; executing a printed line has the IF-0001 effect of that mode and its exit code. The run screen executes the same list. | T-0161, T-0165 |
+| REQ-UI-003 | Every composed line names the host explicitly: `--host <name>` or `--host none`. With host `none`, `pull` and `full` are not offered or printed. | T-0162 |
+| REQ-UI-004 | `--group` is composed only for a strict subset of groups, in `list-groups` order regardless of seed order; all groups composed means the flag is omitted. Executing that line links exactly the selected groups. | T-0163, T-0171, T-0172 |
+| REQ-UI-005 | A `--host` or `--group` seed that names a missing host, an unknown group, or an empty value exits 1, naming the bad value, and writes nothing. A composed word outside the charset, or a failed `list-groups`, exits 2. | T-0164, T-0170 |
+| REQ-UI-006 | `--dry-run` appears on every composed line except `check`; executing the dry-run plan writes nothing and pulls nothing. | T-0166 |
+| REQ-UI-007 | The tool names the UI offers equal the `Available:` list in `setup.sh help`. | T-0167 |
+| REQ-UI-008 | `scripts/setup-ui.sh` passes `bash -n` and contains none of the MOD-0003 banned constructs; it calls no external command. | T-0168 |
+| REQ-UI-009 | `--host`/`HOST_PROFILE` and `--group`/`SKILL_GROUP` seed the initial selection; the flag wins over the environment, and the interactive screen starts from the same seed `--print-plan` uses. | T-0169 |
+| REQ-UI-010 | `setup.sh` with no arguments at all runs `ui` when stdin and stdout are both a terminal, and `all` otherwise, so a pipeline, a redirect, or a flags-only run keeps the old behaviour. | T-0180, T-0181 |
+| REQ-UI-011 | The tool boxes start from detection: a tool is checked when `command -v <tool>` succeeds or its config directory (`~/.config/opencode`, `~/.claude`, `~/.codex`) exists; when none is detected every tool is checked. Detection writes nothing. | T-0182, T-0184, T-0185 |
+| REQ-UI-012 | The default group selection is `core` alone when the group table has a `core` row, else the first group; the composed plan carries `--group core` accordingly. | T-0183 |
+| REQ-UI-014 | The frame is painted in full at entry, on a mode change, on the review screen, and after a resize; every other change — in particular a cursor move — rewrites only the differing rows, with no clear. A `SIGWINCH` re-measures the terminal and repaints at the new size; a shrink below the minimum exits 1. | T-0188, T-0189, T-0190 |
+| REQ-UI-013 | The screen fills the terminal with a double-line frame (width `COLUMNS`, height `LINES`, bottom border last) with a title bar, section rules, a hint bar, 16-colour SGR, `NO_COLOR` support, an ASCII glyph fallback, The size comes from a cursor-position report with an environment and 80x24 fallback; below 40 columns or 8 rows the UI exits 1. Strings and glyphs are fixed by `docs/ui/screens.md`. | T-0181, T-0186; inspection |

@@ -177,3 +177,41 @@ sanctioned exemption from the sandbox rule (`architecture/overview.md`).
 | ID | REQ | Arrange | Run | Expect |
 | --- | --- | --- | --- | --- |
 | T-0150 | REQ-TEST-017 | `RUN_REAL_VERIFY=1`; host `opencode` resolved via `shutil.which`; sandbox created with that binary symlinked to `sb/bin/opencode` and the host `PATH` appended after `sb/bin` (the sanctioned guard exception) | `render --host nixlab --verify` | exit 0, "verified", `assert_unchanged`. No variable: skip naming `RUN_REAL_VERIFY`. Variable set, no host binary: skip |
+
+## J — `ui` front end (T-0160…T-0169)
+
+The interactive path needs a pty and is not driven here (ADR-0006). These
+cases cover the contract of `setup.sh ui` and the composed plan, and each
+dumped plan line is executed in the sandbox.
+
+| ID | REQ | Arrange | Run | Expect |
+| --- | --- | --- | --- | --- |
+| T-0160 | REQ-UI-001 | no TTY (default sandbox stdio); `TERM=dumb` and `TERM=xterm` both | `setup ui` | exit 1, stderr `ui needs a terminal`, `assert_unchanged` |
+| T-0161 | REQ-UI-002 | `FAKE_OLLAMA_LOG=sb/ollama.log`; `HOST_PROFILE=nixlab` | `setup ui --print-plan`, then run every printed line in a fresh sandbox | 5 lines in mode order (setup, render, pull, full, check); every comma-separated part of every word matches `^[A-Za-z0-9._-]+$`; executing each gives the IF-0001 effect of its mode and exit 0 (check: 0 with fresh targets) |
+| T-0162 | REQ-UI-003 | fresh sandbox, no host seeded | `setup ui --print-plan` | every printed line carries `--host none`; `pull` and `full` lines absent |
+| T-0163 | REQ-UI-004 | `SKILL_GROUP=core`; `HOST_PROFILE=nixlab` | `setup ui --print-plan`, then execute the `setup` line | line contains `--group core`; execution links core members and removes a previously linked `web` member |
+| T-0164 | REQ-UI-005 | — | `setup ui --host nope --print-plan`; `setup ui --group nope --print-plan` | exit 1 each, message names the bad value, `assert_unchanged` |
+| T-0165 | REQ-UI-002 | `HOST_PROFILE=nixlab`; drift the installed opencode target after a render | `setup ui --print-plan`, execute the `check` line | line is `render --check --host nixlab`; execution exits 1 |
+| T-0166 | REQ-UI-006 | `HOST_PROFILE=nixlab`; `FAKE_OLLAMA_LOG` set | `setup ui --print-plan --dry-run`, then execute every printed line | every line except `check` ends with `--dry-run`; nothing written, no pull |
+| T-0167 | REQ-UI-007 | read `setup.sh help`; create all three config directories under `home` so detection yields the full set | compare its `Available: claude, opencode, codex` set with the tools appearing in the plan | equal sets |
+| T-0168 | REQ-UI-008 | read checked-in `scripts/setup-ui.sh`; fixtures for every MOD-0003 rule, including `fractional read -t` and `realpath` | `bash -n` in a sandbox; `compat.violations` | exit 0; `[]` for the script, and each fixture reported once with its label |
+| T-0169 | REQ-UI-009 | — | `setup ui --host nixlab --print-plan` (flag, not env) | plan lines carry `--host nixlab`; executing the `setup` line links and renders as IF-0001 |
+| T-0170 | REQ-UI-005 | `repo/hosts/a b.jsonc` with the stem as `HOST_PROFILE`; a second sandbox whose `repo/setup.sh` is a shim that fails `list-groups` with exit 3 | `setup ui --print-plan` in each | exit 2, stderr `Invalid plan word: a b` / the shim's stderr plus `list-groups failed; cannot build the group table`; tree unchanged |
+| T-0171 | REQ-UI-004 | `HOST_PROFILE=nixlab` | `setup ui --group nas,core --print-plan`, then execute the `setup` line | the composed word is `--group core,nas` (canonical order); execution links exactly the core and nas members |
+| T-0172 | REQ-UI-004 | `HOST_PROFILE=nixlab` | `setup ui --group core,web,nas --print-plan`, then execute the `setup` line | no line contains `--group`; execution links every shared skill |
+
+## K — default entry, detection, and defaults (T-0180…T-0184)
+
+| ID | REQ | Arrange | Run | Expect |
+| --- | --- | --- | --- | --- |
+| T-0180 | REQ-UI-010 | piped stdio (no TTY), `FAKE_OLLAMA_LOG` set | `setup` (no command) | runs `all`: models pulled, opencode linked, exit 0 — unchanged from before the UI existed |
+| T-0181 | REQ-UI-010 | a pty pair as stdin/stdout created with the stdlib `pty` module, window 100x40 via `TIOCSWINSZ`, `TERM=xterm`, fresh `home`, `FAKE_OLLAMA_LOG` set | `setup` (no command), then write `q` to the pty | exit 0; the frame fills the terminal: every painted line is exactly `COLUMNS` wide, painted rows == `LINES`, first line is the top border and last line the bottom border (`╔…╗`/`╚…╝` under a UTF-8 locale, `+` under `LC_ALL=C`); contains no `[INFO]  Linked`; the tree is unchanged — the UI ran, not `all` |
+| T-0182 | REQ-UI-011 | `home/.claude/` exists, no other probe; `HOST_PROFILE=nixlab` | `setup ui --print-plan` | the `setup` and `full` lines name only `claude`; the opencode config target is not written when that line executes |
+| T-0183 | REQ-UI-012 | `HOST_PROFILE=nixlab`; no `SKILL_GROUP` | `setup ui --print-plan` | `setup` and `full` carry `--group core`; `render`/`pull`/`check` carry no `--group` |
+| T-0184 | REQ-UI-011 | an `opencode` fake on `PATH` only, empty `home`; then the same with `home/.config/opencode/` instead | `setup ui --print-plan` in each | both name `opencode` alone: the binary probe and the config-directory probe each count as detected |
+| T-0185 | REQ-UI-011 | `fakes=()` and an empty `home`, so the probe finds nothing | `setup ui --print-plan` with `HOST_PROFILE=nixlab` | the `setup` and `full` lines name all three tools; nothing was probed onto disk |
+| T-0186 | REQ-UI-013 | pty window 20x40, `TERM=xterm` | `setup` (no command) | exit 1, stderr `ui needs at least 40 columns (have 20)`, no frame painted, tree unchanged |
+| T-0187 | REQ-UI-013 | pty window 80x7, `TERM=xterm` | `setup` (no command) | exit 1, stderr `ui needs at least 8 rows (have 7)`, no frame painted, tree unchanged |
+| T-0188 | REQ-UI-014 | pty window 100x40; screen emulator over the byte stream | `setup`, then `j`, then `q` | after the first frame there is no `\e[H\e[J`; exactly two `\e[<row>;1H` writes, at the old and new cursor rows; the emulated screen is a full frame with the marker one row lower and all other rows byte-identical |
+| T-0189 | REQ-UI-014 | pty window 80x24 | `setup`, resize to 100x40 (ioctl + `SIGWINCH`), then `q` | the first frame is 24x80; after the resize a full `\e[H\e[J` repaint occurs and the final screen is 40 rows of 100 columns with intact borders |
+| T-0190 | REQ-UI-014 | pty window 80x24 | `setup`, resize to 30x10 (ioctl + `SIGWINCH`) | exit 1, stderr `ui needs at least 40 columns (have 30)`, no frame painted after the resize, tree unchanged |

@@ -31,6 +31,9 @@ RULE_FIXTURES = (
     ("`;;&` / `;&` fallthrough", FALLTHROUGH_ONE, 2),
     ("`|&` pipe", "true |& cat\n", 1),
     ("nameref", "declare -n alias=target\n", 1),
+    ("fractional read -t", "read -s -n 1 -r -t 0.5 key\n", 1),
+    ("fractional read -t", "read -t .5 key\n", 1),
+    ("realpath", "root=$(realpath ./scripts)\n", 1),
 )
 
 

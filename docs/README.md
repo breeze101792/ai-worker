@@ -17,12 +17,15 @@ described in `README.md` at the repo root.
 | MOD-0001 | [architecture/modules/harness.md](architecture/modules/harness.md) | final |
 | MOD-0002 | [architecture/modules/fakes.md](architecture/modules/fakes.md) | final |
 | MOD-0003 | [architecture/modules/bash32-lint.md](architecture/modules/bash32-lint.md) | final |
+| MOD-0004 | [architecture/modules/setup-ui.md](architecture/modules/setup-ui.md) | final |
+| — | [ui/screens.md](ui/screens.md) | final |
 | — | [architecture/data-model.md](architecture/data-model.md) | final |
 | ADR-0001 | [architecture/decisions/ADR-0001-e2e-sandbox.md](architecture/decisions/ADR-0001-e2e-sandbox.md) | final |
 | ADR-0002 | [architecture/decisions/ADR-0002-stdlib-unittest.md](architecture/decisions/ADR-0002-stdlib-unittest.md) | final |
 | ADR-0003 | [architecture/decisions/ADR-0003-closed-path-fakes.md](architecture/decisions/ADR-0003-closed-path-fakes.md) | final |
 | ADR-0004 | [architecture/decisions/ADR-0004-no-product-change.md](architecture/decisions/ADR-0004-no-product-change.md) | final |
 | ADR-0005 | [architecture/decisions/ADR-0005-opt-in-real-verify.md](architecture/decisions/ADR-0005-opt-in-real-verify.md) | final |
+| ADR-0006 | [architecture/decisions/ADR-0006-bash-tui.md](architecture/decisions/ADR-0006-bash-tui.md) | final |
 | IF-0001 | [contracts/cli.md](contracts/cli.md) | final |
 | IF-0004 | [contracts/fakes.md](contracts/fakes.md) | final |
 | — | [contracts/api.md](contracts/api.md) | N/A |
@@ -45,6 +48,15 @@ binaries plus symlinks to the few system tools the scripts call, and runs the
 real scripts with `HOME` pointing into that sandbox. Every verb, flag, exit
 code, refusal, and file-system effect in `contracts/cli.md` is asserted there.
 No product script changes. stdlib `unittest`, zero dependencies, no network.
+
+## Feature addition — `setup.sh ui`
+
+`scripts/setup-ui.sh` (MOD-0004) is an interactive front end to the existing
+commands: it picks host, tools, groups, and mode, shows the exact command, and
+runs it in the foreground. A bare `setup.sh` opens it on a terminal; tools are
+pre-checked from what is installed, and `core` alone is the default group. Screens are in [ui/screens.md](ui/screens.md);
+requirements REQ-UI-001…009 in
+[requirements/requirements.md](requirements/requirements.md); cases T-0160…T-0190.
 
 ## Open questions
 

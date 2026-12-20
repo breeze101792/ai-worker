@@ -214,7 +214,34 @@ bash setup.sh sync list
 
 # the audit is the second half of a sync, not an optional extra
 bash setup.sh sync audit
+
+# interactive setup: pick host, tools, groups, and mode; review the command; run it
+bash setup.sh
+bash setup.sh ui --host nixlab
+
+# print the commands the wizard would offer, then exit (needs no terminal)
+bash setup.sh ui --host nixlab --print-plan
 ```
+
+Run `bash setup.sh` with no arguments on a terminal and it opens the setup UI.
+With a pipe, a redirect, or any flag or command word it still runs `all`, so
+scripts and `setup.sh --host nixlab --dry-run` keep their old meaning. The UI
+is a three-screen menu (choices, review, run) in bash: a framed, coloured
+full-screen view, no Python, no extra package. It composes the same `link`/`render`/
+`pull`/`all`/`render --check` command you would type, shows it, then runs it in
+the foreground. `q` quits. Every choice it can make is one of those commands: it
+never writes a file itself.
+
+The screen starts from what is on this machine: a tool is checked when its
+binary is on `PATH` or its config directory exists (`~/.config/opencode`,
+`~/.claude`, `~/.codex`), and only the `core` skill group is checked. Both are
+just the initial selection — change them with the arrow keys and space before
+running. `NO_COLOR` turns colour off, a non-UTF-8 locale gets ASCII borders, and it
+refuses a terminal narrower than 40 columns or shorter than 8 rows. Moving the
+highlight repaints only the two rows it touches, and the frame follows a
+terminal resize. `--print-plan` prints the plan for the current
+host and group seed, which makes the wizard scriptable and testable without a
+terminal. The screens are specified in `docs/ui/screens.md`.
 
 `sync audit` is mandatory after every `apply` (`apply` audits every named agent
 for you). It fails on the two mistakes a copy can carry: a frontmatter key that
