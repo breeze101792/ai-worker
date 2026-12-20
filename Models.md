@@ -3,8 +3,12 @@
 A note on how this org thinks about models. This is a document, not config — no
 tool reads it and nothing generates from it. No agent file in opencode, Claude
 Code, or Codex carries a `model` key, so nothing pins a model. Every agent runs
-the session model. The concrete model IDs live in `opencode/opencode.jsonc` and
-in the `## Available models` table below.
+the session model.
+
+Where a model *is* named: `hosts/<host>.jsonc`. One file per machine holds that
+machine's provider endpoints, its model IDs, and the model each tool should use.
+`setup.sh render --host <host>` composes it into each tool's config. No general
+config file, skill, or agent file names a model.
 
 ## Profiles
 
@@ -13,22 +17,21 @@ requirement note on the role — a cost/latency tier plus required capabilities 
 and it does not select a model by itself. The session runs the agent, so one org
 definition works across opencode, Claude Code, and Codex.
 
-| Profile | Tier | Requires | Session model to pick | Agents |
+| Profile | Tier | Requires | Model requirement | Agents |
 | --- | --- | --- | --- | --- |
-| `deep` | deep | tool_call | `ollama/glm-5.3-flash:cloud` (largest reasoning model on the NAS) | `architect`, `debugger` |
-| `fast` | fast | tool_call | `ollama/deepseek-v4.1-flash:1214-cloud` (root default) | `code-reviewer`, `harness-engineer`, `tester`, `recruiter`, `researcher`, `product-designer` |
-| `vision` | fast | tool_call, vision | `ollama/deepseek-v4.1-flash:1214-cloud` (accepts images) | `ui-designer`, `hardware-engineer` |
-| `inherit` | — | — | session model | `ai`, `build`, `plan`, `challenger`, `security-reviewer`, `firmware-engineer`, `firmware-reviewer`, `python-engineer`, `web-engineer`, `toolchain-engineer`, `hil-tester`, `financial-researcher` |
+| `deep` | deep | tool_call | the largest reasoning model the host offers | `architect`, `debugger` |
+| `fast` | fast | tool_call | the host's default model | `code-reviewer`, `harness-engineer`, `tester`, `recruiter`, `researcher`, `product-designer` |
+| `vision` | fast | tool_call, vision | a fast model that accepts images | `ui-designer`, `hardware-engineer` |
+| `inherit` | — | — | none: the session model | `ai`, `build`, `plan`, `challenger`, `security-reviewer`, `firmware-engineer`, `firmware-reviewer`, `python-engineer`, `web-engineer`, `toolchain-engineer`, `hil-tester`, `financial-researcher` |
 
-These are picks, not pins: they say which session model suits each profile.
+These are requirements, not picks: they say which kind of session model suits
+each profile. Which concrete model satisfies it is the host's business.
 
-- **`deep`** — strongest reasoning; slow is acceptable. Pick
-  `ollama/glm-5.3-flash:cloud`, the largest reasoning model on the NAS, when you
-  run one of these agents.
-- **`fast`** — low latency and cheap. Pick `ollama/deepseek-v4.1-flash:1214-cloud`,
-  the root default.
-- **`vision`** — `fast` plus a hard requirement for image input. Pick
-  `ollama/deepseek-v4.1-flash:1214-cloud`, which accepts images. It exists as a
+- **`deep`** — strongest reasoning; slow is acceptable. On `nixlab` that is
+  `ollama/glm-5.3-flash:cloud`, the largest reasoning model on the NAS.
+- **`fast`** — low latency and cheap. On `nixlab` the host profile's default,
+  `ollama/deepseek-v4.1-flash:1214-cloud`, covers it.
+- **`vision`** — `fast` plus a hard requirement for image input. It exists as a
   guard: if the session model is a text-only one, the pick is visibly wrong
   instead of silently handing `ui-designer` a model that cannot see.
 - **`inherit`** — needs nothing specific. The agent follows the session model
@@ -54,8 +57,17 @@ earn it:
 
 ## Per-tool resolution
 
-There is nothing to resolve per tool. No tool pins a model, so every profile
-runs on the session model in opencode, Claude Code, and Codex alike.
+Each host profile names one model per tool, because the three tools take the
+model in three different places:
+
+| Tool | Host profile key | Lands in |
+| --- | --- | --- |
+| opencode | `opencode.model` | `~/.config/opencode/opencode.jsonc` |
+| Claude Code | `claude.env.ANTHROPIC_DEFAULT_*_MODEL` | `~/.claude/settings.json` |
+| Codex | `codex.model` + `codex.model_provider` | `~/.codex/config.toml` |
+
+An agent never names a model, so this table is the whole resolution. No agent
+file has to change when a host or a model changes.
 
 ## Applying a change
 
@@ -68,57 +80,21 @@ runs on the session model in opencode, Claude Code, and Codex alike.
 3. Mirror the change to `claude/agents/` and `codex/agents/` in their formats.
 4. Update the dispatch tables in each tool's rules file
    (`opencode/AGENTS.md`, `claude/CLAUDE.md`, `codex/AGENTS.md`).
-5. Run `bash setup.sh link` and restart the affected tools.
+5. Run `bash setup.sh link --host <host>` and restart the affected tools.
 
-There is no stamp step and no generator. No agent file carries a model; these
-tables record what each role needs, and `opencode/opencode.jsonc` holds the
-concrete model IDs.
+Changing which model a host uses is a separate edit in one place: `hosts/<host>.jsonc`,
+then the same `setup.sh render --host <host>`.
 
 ## Capabilities
 
-Capabilities come from the backend (`GET /api/tags` → `capabilities`).
-
-| Model | Capabilities |
-| --- | --- |
-| `ollama/deepseek-v4.1-flash:1214-cloud` | tool_call, reasoning, vision |
-| `ollama/glm-5.3-flash:cloud` | tool_call, reasoning, vision |
-
-`deepseek-v4.1-flash` is the default and accepts images;
-its model record in `opencode.jsonc` sets `"attachment": true` so opencode sends
-image parts to it.
+Capabilities come from the backend (`GET /api/tags` → `capabilities`). A model
+that accepts images needs `"attachment": true` in its record under
+`hosts/<host>.jsonc` → `opencode.provider.<id>.models.<model>`, which is what
+tells opencode to send image parts to it.
 
 ## Available models
 
-Defined under `provider.ollama`, `provider.macllama`, `provider.strata`, and
-`provider.strata-lan` in `opencode.jsonc`.
-
-### ollama (NAS, `http://10.31.1.9:30068/v1`)
-
-| Model ID | Context | Output |
-| --- | --- | --- |
-| `deepseek-v4.1-flash:1214-cloud` | 1048576 | 32768 |
-| `glm-5.3-flash:cloud` | 1000000 | 131072 |
-| `qwen3.8:latest` | 131072 | 8192 |
-| `gemma4:12b-it-qat` | 262144 | 16384 |
-| `gemma4:e2b` | 131072 | 16384 |
-| `inkling-2-mini:latest` | 1048576 | 16384 |
-| `qwen3.8:27b-mtp-q4_K_M` | 262144 | 16384 |
-
-### macllama (Mac, `http://10.31.6.118:51434/v1`)
-
-| Model ID | Context | Output |
-| --- | --- | --- |
-| `qwen3.8:27b-mlx` | 131072 | 16384 |
-| `qwen3.6:35b-mlx` | 131072 | 16384 |
-
-### strata (localhost, `http://127.0.0.1:8080/v1`)
-
-| Model ID | Context | Output |
-| --- | --- | --- |
-| `qwen3.8-flash-next-iq2_xs` | 131072 | 8192 |
-
-### strata-lan (LAN, `http://10.31.4.5:8080/v1`)
-
-| Model ID | Context | Output |
-| --- | --- | --- |
-| `qwen3.8-flash-next-iq3_s` | 131072 | 8192 |
+The catalog for a host is its profile, `hosts/<host>.jsonc`, under
+`opencode.provider`. List what a host actually resolves with `opencode models`
+after a render. There is no copy of that catalog in this document, because a
+second copy is a second thing to keep true.

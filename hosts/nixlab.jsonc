@@ -1,0 +1,175 @@
+// Host profile: nixlab.
+//
+// This file holds everything that is specific to one machine: model provider
+// endpoints, the concrete model IDs, and the model that each tool should use.
+// The general files under opencode/, claude/, and codex/ hold no provider and
+// no model. `setup.sh render --host nixlab` composes the two and installs the
+// result into each tool's config folder.
+//
+// Keys are each tool's own config keys, verbatim. A key the tool does not
+// define is a mistake in this file, not a new setting.
+
+{
+  // Ollama models `setup.sh pull` fetches on this host.
+  "pull": [
+    "deepseek-v4.1-flash:1214-cloud",
+    "glm-5.3:cloud",
+    "minimax-m3:cloud"
+  ],
+
+  // Merged into opencode/opencode.jsonc.
+  "opencode": {
+    "model": "ollama/deepseek-v4.1-flash:1214-cloud",
+    "provider": {
+      "ollama": {
+        "npm": "@ai-sdk/openai-compatible",
+        "name": "Ollama (NAS)",
+        "options": {
+          "baseURL": "http://10.31.1.9:30068/v1"
+        },
+        "models": {
+          "deepseek-v4.1-flash:1214-cloud": {
+            "name": "OLLAMA NAS: DeepSeek V4.1 Flash",
+            "attachment": true,
+            "tool_call": true,
+            "reasoning": true,
+            "limit": { "context": 1048576, "output": 32768 }
+          },
+          "glm-5.3-flash:cloud": {
+            "name": "OLLAMA NAS: GLM 5.3 Flash",
+            "attachment": true,
+            "tool_call": true,
+            "reasoning": true,
+            "limit": { "context": 1000000, "output": 131072 }
+          },
+          "qwen3.8:latest": {
+            "name": "OLLAMA NAS: Qwen 3.8",
+            "tool_call": true,
+            "reasoning": true,
+            "limit": { "context": 131072, "output": 8192 }
+          },
+          "gemma4:12b-it-qat": {
+            "name": "OLLAMA NAS: Gemma 4 12B IT QAT",
+            "attachment": true,
+            "tool_call": true,
+            "reasoning": true,
+            "limit": { "context": 262144, "output": 16384 }
+          },
+          "gemma4:e2b": {
+            "name": "OLLAMA NAS: Gemma 4 E2B",
+            "attachment": true,
+            "tool_call": true,
+            "reasoning": true,
+            "limit": { "context": 131072, "output": 16384 }
+          },
+          "inkling-2-mini:latest": {
+            "name": "OLLAMA NAS: Inkling 2 Mini",
+            "attachment": true,
+            "tool_call": true,
+            "reasoning": true,
+            "limit": { "context": 1048576, "output": 16384 }
+          },
+          "qwen3.8:27b-mtp-q4_K_M": {
+            "name": "OLLAMA NAS: Qwen 3.8 27B MTP Q4_K_M",
+            "attachment": true,
+            "tool_call": true,
+            "reasoning": true,
+            "limit": { "context": 262144, "output": 16384 }
+          }
+        }
+      },
+      "strata": {
+        "npm": "@ai-sdk/openai-compatible",
+        "name": "Strata (localhost)",
+        "options": {
+          "baseURL": "http://127.0.0.1:8080/v1"
+        },
+        "models": {
+          "qwen3.8-flash-next-iq2_xs": {
+            "name": "STRATA LOCAL: Qwen 3.8 Flash Next IQ2_XS",
+            "attachment": true,
+            "tool_call": true,
+            "reasoning": true,
+            "limit": { "context": 131072, "output": 8192 }
+          }
+        }
+      },
+      "strata-lan": {
+        "npm": "@ai-sdk/openai-compatible",
+        "name": "Strata (LAN)",
+        "options": {
+          "baseURL": "http://10.31.4.5:8080/v1"
+        },
+        "models": {
+          "qwen3.8-flash-next-iq3_s": {
+            "name": "STRATA LAN: Qwen 3.8 Flash Next IQ3_S",
+            "attachment": true,
+            "tool_call": true,
+            "reasoning": true,
+            "limit": { "context": 131072, "output": 8192 }
+          }
+        }
+      },
+      "macllama": {
+        "npm": "@ai-sdk/openai-compatible",
+        "name": "Ollama (Mac)",
+        "options": {
+          "baseURL": "http://10.31.6.118:51434/v1"
+        },
+        "models": {
+          "qwen3.8:27b-mlx": {
+            "name": "OLLAMA MAC: Qwen 3.8 27b",
+            "tool_call": true,
+            "reasoning": true,
+            "limit": { "context": 131072, "output": 16384 }
+          },
+          "qwen3.6:35b-mlx": {
+            "name": "OLLAMA MAC: Qwen 3.6 35B-MLX",
+            "tool_call": true,
+            "reasoning": true,
+            "limit": { "context": 131072, "output": 16384 }
+          }
+        }
+      }
+    },
+    "policies": [
+      { "action": "provider.use", "resource": "*", "effect": "deny" },
+      { "action": "provider.use", "resource": "ollama", "effect": "allow" },
+      { "action": "provider.use", "resource": "strata", "effect": "allow" },
+      { "action": "provider.use", "resource": "strata-lan", "effect": "allow" },
+      { "action": "provider.use", "resource": "macllama", "effect": "allow" }
+    ]
+  },
+
+  // Deep-merged into the `env` block of claude/settings.json.
+  "claude": {
+    "env": {
+      "ANTHROPIC_AUTH_TOKEN": "ollama",
+      "ANTHROPIC_API_KEY": "",
+      "ANTHROPIC_BASE_URL": "http://10.31.1.9:30068",
+      "ANTHROPIC_DEFAULT_HAIKU_MODEL": "deepseek-v4.1-flash:1214-cloud",
+      "ANTHROPIC_DEFAULT_SONNET_MODEL": "deepseek-v4.1-flash:1214-cloud",
+      "ANTHROPIC_DEFAULT_OPUS_MODEL": "deepseek-v4.1-flash:1214-cloud",
+      "ANTHROPIC_DEFAULT_FABLE_MODEL": "glm-5.3:cloud",
+      // 512000 for minimax-m3, 950000 for glm-5.3: pick what the routed model
+      // actually reports, or Claude Code compacts at the wrong point.
+      "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "512000"
+    }
+  },
+
+  // Scalars replace the @@HOST_SCALARS@@ marker in codex/config.toml.
+  // model_providers becomes TOML tables at the end of that file.
+  "codex": {
+    "model": "deepseek-v4.1-flash:1214-cloud",
+    "model_provider": "ollama-gw",
+    "model_context_window": 1000000,
+    "model_auto_compact_token_limit": 900000,
+    "model_providers": {
+      "ollama-gw": {
+        "name": "Ollama gateway",
+        "base_url": "http://10.31.1.9:30068/v1",
+        "wire_api": "responses"
+      }
+    }
+  }
+}

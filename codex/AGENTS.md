@@ -17,6 +17,7 @@
 4. **Group declarations.** Put variable and `#define` declarations in their own dedicated area, separate from executable logic, rather than scattering them mid-function or mid-file.
 5. **No hard-coded values.** Do not hard-code magic numbers, strings, or conditions directly in code. Extract them into named constants, configuration, or parameters.
 6. **Comment only when needed.** Add a code comment only when the code cannot explain itself — a non-obvious reason, a constraint, or a workaround. Keep it to one or two lines. Never restate what the code does.
+7. **Model provider goes in the host profile.** A provider endpoint or a model ID belongs in `hosts/<host>.jsonc`, never in `opencode/opencode.jsonc`, `claude/settings.json`, `codex/config.toml`, or an agent or skill file. `setup.sh render --host <host>` composes it in. An agent never names a model.
 
 ## User
 

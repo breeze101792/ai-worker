@@ -1,7 +1,14 @@
+// General opencode configuration: everything that is the same on every host.
+//
+// No provider, no model, no policies. Those are host-specific and live in
+// `hosts/<host>.jsonc`; `setup.sh render --host <host>` merges that profile
+// into this file and installs the result at ~/.config/opencode/opencode.jsonc.
+// With no host profile the rendered file is this file unchanged, so opencode
+// falls back to its own default provider and model.
+
 {
     "$schema": "https://opencode.ai/config.json",
     "autoupdate": false,
-    "model": "ollama/deepseek-v4.1-flash:1214-cloud",
     "permission": {
         "bash": {
             "sudo *": "ask",
@@ -128,124 +135,5 @@
         "auto": true,
         "prune": true,
         "reserved": 20000
-    },
-    "provider": {
-        "ollama": {
-            "npm": "@ai-sdk/openai-compatible",
-            "name": "Ollama (NAS)",
-            "options": {
-                "baseURL": "http://10.31.1.9:30068/v1"
-            },
-            "models": {
-                "deepseek-v4.1-flash:1214-cloud": {
-                    "name": "OLLAMA NAS: DeepSeek V4.1 Flash",
-                    "attachment": true,
-                    "tool_call": true,
-                    "reasoning": true,
-                    "limit": { "context": 1048576, "output": 32768 }
-                },
-                "glm-5.3-flash:cloud": {
-                    "name": "OLLAMA NAS: GLM 5.3 Flash",
-                    "attachment": true,
-                    "tool_call": true,
-                    "reasoning": true,
-                    "limit": { "context": 1000000, "output": 131072 }
-                },
-                "qwen3.8:latest": {
-                    "name": "OLLAMA NAS: Qwen 3.8",
-                    "tool_call": true,
-                    "reasoning": true,
-                    "limit": { "context": 131072, "output": 8192 }
-                },
-                "gemma4:12b-it-qat": {
-                    "name": "OLLAMA NAS: Gemma 4 12B IT QAT",
-                    "attachment": true,
-                    "tool_call": true,
-                    "reasoning": true,
-                    "limit": { "context": 262144, "output": 16384 }
-                },
-                "gemma4:e2b": {
-                    "name": "OLLAMA NAS: Gemma 4 E2B",
-                    "attachment": true,
-                    "tool_call": true,
-                    "reasoning": true,
-                    "limit": { "context": 131072, "output": 16384 }
-                },
-                "inkling-2-mini:latest": {
-                    "name": "OLLAMA NAS: Inkling 2 Mini",
-                    "attachment": true,
-                    "tool_call": true,
-                    "reasoning": true,
-                    "limit": { "context": 1048576, "output": 16384 }
-                },
-                "qwen3.8:27b-mtp-q4_K_M": {
-                    "name": "OLLAMA NAS: Qwen 3.8 27B MTP Q4_K_M",
-                    "attachment": true,
-                    "tool_call": true,
-                    "reasoning": true,
-                    "limit": { "context": 262144, "output": 16384 }
-                }
-            }
-        },
-        "strata": {
-            "npm": "@ai-sdk/openai-compatible",
-            "name": "Strata (localhost)",
-            "options": {
-                "baseURL": "http://127.0.0.1:8080/v1"
-            },
-            "models": {
-                "qwen3.8-flash-next-iq2_xs": {
-                    "name": "STRATA LOCAL: Qwen 3.8 Flash Next IQ2_XS",
-                    "attachment": true,
-                    "tool_call": true,
-                    "reasoning": true,
-                    "limit": { "context": 131072, "output": 8192 }
-                }
-            }
-        },
-        "strata-lan": {
-            "npm": "@ai-sdk/openai-compatible",
-            "name": "Strata (LAN)",
-            "options": {
-                "baseURL": "http://10.31.4.5:8080/v1"
-            },
-            "models": {
-                "qwen3.8-flash-next-iq3_s": {
-                    "name": "STRATA LAN: Qwen 3.8 Flash Next IQ3_S",
-                    "attachment": true,
-                    "tool_call": true,
-                    "reasoning": true,
-                    "limit": { "context": 131072, "output": 8192 }
-                }
-            }
-        },
-        "macllama": {
-            "npm": "@ai-sdk/openai-compatible",
-            "name": "Ollama (Mac)",
-            "options": {
-                "baseURL": "http://10.31.6.118:51434/v1"
-            },
-            "models": {
-                "qwen3.8:27b-mlx": {
-                    "name": "OLLAMA MAC: Qwen 3.8 27b",
-                    "tool_call": true,
-                    "reasoning": true,
-                    "limit": { "context": 131072, "output": 16384 }
-                },
-                "qwen3.6:35b-mlx": {
-                    "name": "OLLAMA MAC: Qwen 3.6 35B-MLX",
-                    "tool_call": true,
-                    "reasoning": true,
-                    "limit": { "context": 131072, "output": 16384 }
-                }
-            }
-        }
-    },
-    "policies": [
-        { "action": "provider.use", "resource": "*", "effect": "deny" },
-        { "action": "provider.use", "resource": "ollama", "effect": "allow" },
-        { "action": "provider.use", "resource": "strata", "effect": "allow" },
-        { "action": "provider.use", "resource": "strata-lan", "effect": "allow" },
-        { "action": "provider.use", "resource": "macllama", "effect": "allow" }
-    ]
+    }
 }

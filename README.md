@@ -2,12 +2,16 @@
 
 > One source of truth for the agent setup shared by opencode, Claude Code, and
 > Codex. Agent definitions, commands, skills, and rules live here and are
-> symlinked into each tool's home so all three stay in sync.
+> symlinked into each tool's home. Each tool's config file is rendered from a
+> shared general part plus a per-host model provider profile, so no config file
+> carries a model.
 
 ## The three tools
 
 Each tool gets its own directory in this repo. The repo is the source; the
-tool's home directory holds symlinks back here.
+tool's home directory holds symlinks back here for agent files, and the rendered
+config file for the tool's settings, which names the model `setup.sh` picked
+from `hosts/<host>.jsonc`.
 
 | Tool | Repo directory | Installed to |
 |------|----------------|--------------|
@@ -23,7 +27,10 @@ What each directory contains:
 | `commands/*.md` | `commands/*.md` | `skills/*/SKILL.md` | Slash commands (Codex uses skills) |
 | `skills/` | `skills/` | `skills/` | Skills |
 | `AGENTS.md` | `CLAUDE.md` | `AGENTS.md` | Tool-wide rules and dispatch roster |
-| `opencode.jsonc` | `settings.json` / `settings-ollama.json` | `config.toml` | Tool configuration |
+| `opencode.jsonc` | `settings.json` | `config.toml` | General tool configuration (no provider, no model) |
+
+`hosts/<host>.jsonc` sits outside those directories and holds the per-machine
+model provider; see [Host profiles](#host-profiles).
 
 ## How the tools differ
 
@@ -47,8 +54,8 @@ the role needs, so one org definition works across tools whose models differ.
 The profiles are `deep` (strongest reasoning), `fast` (low latency, cheap),
 `vision` (`fast` plus a hard requirement for image input), and `inherit` (needs
 nothing specific; follow the session model). No agent file in any tool carries a
-`model` key, so every agent runs the session model; `Models.md` says which
-session model suits each profile.
+`model` key, so every agent runs the session model; `Models.md` says which kind
+of session model each profile needs.
 
 ## The org
 
@@ -90,8 +97,8 @@ draws a virtual team from them. An access matrix in `Teams.md` decides which
 primary may dispatch which pool; opencode enforces it through `permission.task`,
 while Claude Code and Codex treat it as binding on judgment.
 
-See `Teams.md` for the roster, access matrix, and profiles; `Models.md` for
-which session model suits each profile; and the `staffing` skill for the hiring
+See `Teams.md` for the roster, access matrix, and profiles; `Models.md` for the
+model requirement behind each profile; and the `staffing` skill for the hiring
 pipeline.
 
 ## How to use each tool
@@ -127,11 +134,6 @@ The org is the same everywhere, but each tool exposes it differently.
 - **Built-in subagents** — **Explore** (read-only codebase search), **Plan**
   (read-only research during plan mode), and **General-purpose**.
 - **Commands** — type `/` for `implement`, `webapp`, `design`, `review`, `docs`, `hire`, `testarch`.
-- **Settings variants** — `claude/settings.json` uses Anthropic's own API;
-  `claude/settings-ollama.json` adds an `env` block that reroutes Claude Code to
-  the local ollama endpoint. `bash setup.sh link claude` installs the ollama
-  variant by default; override with `CLAUDE_SETTINGS=base bash setup.sh link
-  claude`.
 
 ### Codex
 
@@ -157,45 +159,95 @@ The org is the same everywhere, but each tool exposes it differently.
   approval mode. Choose the permission mode under the composer before you
   delegate. Approval requests can surface from a background thread; press `o`
   to open that thread before approving.
-- **Global defaults** live in `codex/config.toml`, linked to
+- **Global defaults** live in `codex/config.toml`, rendered to
   `~/.codex/config.toml`. It mirrors the opencode posture: no auto-update,
   approval on request, `workspace-write` sandbox with no sandboxed network,
   multi-agent fan-out enabled with a concurrency cap, and full history
-  persistence. It deliberately sets no provider or model key, so Codex uses
-  whatever provider you have authenticated.
+  persistence. It sets no model and no provider: the host profile injects them
+  at the `# @@HOST_SCALARS@@` marker.
 
 ## Setup and sync
 
 ```bash
-# link one tool
-bash setup.sh link opencode
-bash setup.sh link claude
-bash setup.sh link codex
+# link one tool, naming the host profile that supplies the model provider
+bash setup.sh link opencode --host nixlab
 
-# link several
-bash setup.sh link opencode,claude,codex
+# link several, or all
+bash setup.sh link opencode,claude,codex --host nixlab
 
-# preview without changing anything
-bash setup.sh link codex --dry-run
+# render just the three config files, or one host profile
+bash setup.sh render --host nixlab
+
+# preview without changing anything, or check for drift
+bash setup.sh link codex --dry-run --host nixlab
+bash setup.sh render --check --host nixlab
 
 # install only one skill group, or several
-bash setup.sh link --group core
-bash setup.sh link --group core,web
+bash setup.sh link --group core --host nixlab
+bash setup.sh link --group core,web --host nixlab
 
-# pull required ollama models, then link
-bash setup.sh all
+# pull the host profile's ollama models, then link
+bash setup.sh all --host nixlab
 ```
+
+`HOST_PROFILE=nixlab` replaces `--host nixlab` on every command. A render with
+no host over a machine that already has a host profile installed is refused
+(exit 2): a forgotten `--host` must not strip the provider out of a working
+setup. Pass `--host none` to downgrade on purpose.
 
 Skills and commands are grouped. `core` holds the shared skills and every
 command except `/webapp`; `web` holds `webapp-design` and `/webapp`. The default
 is `all`. Run `bash setup.sh list-groups` for the members.
 
-`setup.sh link` is safe to re-run. It replaces a stale symlink, and backs up a
-real file to `<path>.bak` rather than overwriting it. Adding agent files needs no
-script change — it symlinks whole directories.
+`setup.sh link` is safe to re-run. It replaces a stale symlink, backs up a real
+file to `<path>.bak` the first time, and re-renders the three config files. A
+re-rendered config is disposable: edit `hosts/<host>.jsonc` or the general file,
+never the installed copy. Adding agent files needs no script change — it
+symlinks whole directories.
 
 After linking, **restart the tool**. Configuration is read once at startup, so
 new agents and rules only appear after a restart.
+
+## Host profiles
+
+A host profile is the only file in this repo that names a model provider or a
+model ID. One file per machine, `hosts/<host>.jsonc`. The general config files
+(`opencode/opencode.jsonc`, `claude/settings.json`, `codex/config.toml`) hold
+only settings that are the same everywhere.
+
+```jsonc
+{
+  "pull": ["deepseek-v4.1-flash:1214-cloud"],   // models `setup.sh pull` fetches
+  "opencode": { "model": "ollama/…", "provider": { … }, "policies": [ … ] },
+  "claude": { "env": { "ANTHROPIC_BASE_URL": "…", "ANTHROPIC_DEFAULT_SONNET_MODEL": "…" } },
+  "codex": { "model": "…", "model_provider": "…", "model_providers": { … } }
+}
+```
+
+Each section holds that tool's own config keys verbatim. `hosts/nixlab.jsonc`
+is the working example; copy it and edit the endpoints for a new machine, then
+`bash setup.sh render --host <new>`.
+
+`scripts/render-configs.py` composes and installs:
+
+1. merge the host section over the general file;
+2. validate the result — JSON/TOML parse, plus a structural check of the
+   profile (unknown keys and wrong types are errors, not silent drops);
+3. for opencode, load the composed file with the real binary in a throwaway
+   `HOME`/`XDG` tree, so a bad render cannot break a running session;
+4. rename a hand-written target to `<target>.bak` (never overwriting an
+   existing backup), then replace the target atomically;
+5. skip the write when the composed text is unchanged.
+
+No host profile means no provider and no model: each tool falls back to its own
+default. A hostless render over a machine that already has a host profile
+installed is refused (exit 2), so a forgotten `--host` cannot strip the
+provider; `--host none` downgrades on purpose.
+
+A string may reference the environment, `"${ANTHROPIC_AUTH_TOKEN}"`, and the
+renderer expands it — an unset variable is an error, not an empty token.
+`hosts/` is committed, so keep a real token out of the file and export it in
+the shell that runs the tool. Review `git diff hosts/` before committing.
 
 ## Editing workflow
 
@@ -206,7 +258,7 @@ The files installed into each tool are what agents read at runtime.
 2. Edit the file in the repo — for agents, start with `opencode/agents/*.md`.
 3. Mirror the change to `claude/agents/` and `codex/agents/` in their formats.
 4. Update the dispatch tables in each tool's rules file.
-5. Run `bash setup.sh link` and restart the affected tools.
+5. Run `bash setup.sh link --host <host>` and restart the affected tools.
 
 `CLAUDE.md` (repo root) has the detailed sync rules per tool.
 
@@ -219,5 +271,5 @@ These are reference material, not tool config.
 ## Tech stack
 
 - Plain Markdown and TOML (no build step)
-- Shell (`setup.sh`) for symlinking
+- Shell (`setup.sh`) for linking agent files and installing rendered configs
 - Ollama for local models

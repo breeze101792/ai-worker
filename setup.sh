@@ -28,42 +28,29 @@ TAG_ERROR="$(color_tag 2 "$SGR_ERROR" '[ERROR]')"
 TAG_OK="$(color_tag 1 "$SGR_OK" '[OK]')"
 TAG_MISSING="$(color_tag 2 "$SGR_ERROR" '[MISSING]')"
 
-# Tool registry: name -> one "source|destination|type" line per link target.
+# Tool registry: name -> one "source|destination|type" line per target.
 # Add new tools here.
 #   type=file:    symlink a single file
 #   type=dir:     symlink a directory (created in-repo if missing)
 #   type=entries: make the destination a real directory and symlink each entry
 #                 of the source directory into it, one link per entry
+#   type=render:NAME: render that tool's config and install it. The entry has
+#                 no source and no destination: the renderer owns the general
+#                 source, the host profile, and the target path.
 #
-# Claude Code ships two settings variants:
-#   ollama  claude/settings-ollama.json — the full `env` block, including
-#           CLAUDE_CODE_AUTO_COMPACT_WINDOW. This is the default.
-#   base    claude/settings.json — the same `env` block without
-#           CLAUDE_CODE_AUTO_COMPACT_WINDOW, so the model supplies the window.
-# Select with CLAUDE_SETTINGS:
-#   CLAUDE_SETTINGS=base bash setup.sh link claude
-CLAUDE_SETTINGS="${CLAUDE_SETTINGS:-ollama}"
-case "$CLAUDE_SETTINGS" in
-  base)   TOOL_CLAUDE_SRC="$SCRIPT_DIR/claude/settings.json" ;;
-  ollama) TOOL_CLAUDE_SRC="$SCRIPT_DIR/claude/settings-ollama.json" ;;
-  *) echo "$TAG_ERROR Unknown CLAUDE_SETTINGS: $CLAUDE_SETTINGS (base|ollama)" >&2; exit 1 ;;
-esac
-TOOL_CLAUDE_DST="$HOME/.claude/settings.json"
+# A tool config is rendered, never linked: it is composed from its general
+# source and the selected host profile, so one repo serves every machine.
+RENDER_HELPER="$SCRIPT_DIR/scripts/render-configs.py"
+RENDER_ENTRY_PREFIX="render:"
+# Render order for the render command; matches scripts/render-configs.py.
+RENDER_TOOLS=(opencode claude codex)
+HOSTS_DIR="$SCRIPT_DIR/hosts"
+HOST_PROFILE_SUFFIX=".jsonc"
+HOST_NONE="none"
+# True when the user explicitly asked for `--host none`, so the renderer can
+# tell a deliberate downgrade from a forgotten --host.
+HOST_DOWNGRADE=false
 
-# Codex ships two config variants:
-#   ollama  codex/config-ollama.toml — routes Codex to the local ollama gateway
-#           through model_provider and a [model_providers.*] table. This is the
-#           default.
-#   base    codex/config.toml — no routing keys, so Codex uses its own default
-#           provider.
-# Select with CODEX_SETTINGS:
-#   CODEX_SETTINGS=base bash setup.sh link codex
-CODEX_SETTINGS="${CODEX_SETTINGS:-ollama}"
-case "$CODEX_SETTINGS" in
-  base)   TOOL_CODEX_CONFIG_SRC="$SCRIPT_DIR/codex/config.toml" ;;
-  ollama) TOOL_CODEX_CONFIG_SRC="$SCRIPT_DIR/codex/config-ollama.toml" ;;
-  *) echo "$TAG_ERROR Unknown CODEX_SETTINGS: $CODEX_SETTINGS (base|ollama)" >&2; exit 1 ;;
-esac
 TOOL_CLAUDE_CLAUDE_MD_SRC="$SCRIPT_DIR/claude/CLAUDE.md"
 TOOL_CLAUDE_CLAUDE_MD_DST="$HOME/.claude/CLAUDE.md"
 TOOL_CLAUDE_AGENTS_DIR_SRC="$SCRIPT_DIR/claude/agents"
@@ -72,8 +59,6 @@ TOOL_CLAUDE_COMMANDS_DIR_SRC="$SCRIPT_DIR/claude/commands"
 TOOL_CLAUDE_COMMANDS_DIR_DST="$HOME/.claude/commands"
 TOOL_CLAUDE_SKILLS_DIR_SRC="$SCRIPT_DIR/claude/skills"
 TOOL_CLAUDE_SKILLS_DIR_DST="$HOME/.claude/skills"
-TOOL_OPENCODE_SRC="$SCRIPT_DIR/opencode/opencode.jsonc"
-TOOL_OPENCODE_DST="$HOME/.config/opencode/opencode.jsonc"
 TOOL_OPENCODE_AGENTSMD_SRC="$SCRIPT_DIR/opencode/AGENTS.md"
 TOOL_OPENCODE_AGENTSMD_DST="$HOME/.config/opencode/AGENTS.md"
 TOOL_OPENCODE_AGENTS_SRC="$SCRIPT_DIR/opencode/agents"
@@ -90,13 +75,6 @@ TOOL_CODEX_SKILLS_DIR_SRC="$SCRIPT_DIR/codex/skills"
 TOOL_CODEX_SKILLS_DIR_DST="$HOME/.agents/skills"
 TOOL_CODEX_AGENTSMD_SRC="$SCRIPT_DIR/codex/AGENTS.md"
 TOOL_CODEX_AGENTSMD_DST="$HOME/.codex/AGENTS.md"
-TOOL_CODEX_CONFIG_DST="$HOME/.codex/config.toml"
-
-MODELS=(
-  "deepseek-v4.1-flash:1214-cloud"
-  "glm-5.3:cloud"
-  "minimax-m3:cloud"
-)
 
 # Skill groups: name -> space-separated members. A member is a skill or command
 # basename; a command member omits its .md suffix. A command and the skill it
@@ -131,8 +109,19 @@ claude-worker setup — initialize ollama models and tool settings
 Usage: $(basename "$0") [options] <command>
 
 Commands:
-  pull              Pull all required ollama models (claude)
-  link [TOOLS]      Symlink tool settings to the right paths.
+  pull              Pull the selected host's ollama models
+  render            Render the opencode, claude, and codex configs from their
+                    general sources and the selected host profile, then install
+                    them. Without a host the config carries no provider and no
+                    model, so each tool uses its own default.
+                    An install first loads the composed opencode config with the
+                    real opencode binary, when it is on PATH; a rejected config
+                    installs nothing. A foreign file is renamed to
+                    <target>.bak first, then the target is replaced.
+                    Add --dry-run to see the diff, or --check to report drift
+                    and exit 1 instead of installing.
+  link [TOOLS]      Symlink tool settings to the right paths and render each
+                    tool's config.
                     TOOLS is a comma-separated list to link
                     (default: opencode). Available: claude, opencode, codex
                     Example: link claude
@@ -156,7 +145,18 @@ Commands:
 
 Options:
   -h, --help        Show this help message
-  --dry-run         Show what would be done without executing
+  --dry-run         Show the changes without writing anything. render and pull
+                    report what they would do; no target is installed and the
+                    verifier does not run.
+  --check           Print a masked diff per drifted target, write nothing, and
+                    exit 1 when any target differs. Valid only with render.
+  --host <name>     Host profile to render and pull from, at hosts/<name>.jsonc.
+                    --host=<name> is also accepted. Without it, or with
+                    --host none, the configs are rendered with no provider and
+                    no model, so each tool uses its own default.
+                    The host is --host when given, else HOST_PROFILE, else
+                    none; the machine's hostname is never consulted.
+                    Ignored by list-groups, sync, and help.
   --group <names>   Link only the named skill groups, comma-separated.
                     --group=<names> is also accepted. Available groups:
                       core  shared skills and every command but /webapp
@@ -166,17 +166,25 @@ Options:
                     Ignored by pull, sync, and help.
 
 Environment:
-  CLAUDE_SETTINGS   Which Claude Code settings variant to link (default: ollama)
-                    ollama  the full env block, with the compact-window override
-                    base    the same env block without the compact-window override
-  CODEX_SETTINGS    Which Codex config variant to link (default: ollama)
-                    ollama  route Codex to the local ollama gateway
-                    base    Codex uses its own default provider
+  HOST_PROFILE      Host profile to use when --host is absent (default: none)
+                    Same names as --host, e.g. HOST_PROFILE=nixlab
   SKILL_GROUP       Skill groups to link when --group is absent (default: all)
                     Comma-separated, e.g. SKILL_GROUP=core,web
 
+Exit codes:
+  0  Success
+  1  Drift under --check, or a usage error
+  2  Compose, validate, verify, or IO error
+
 Examples:
+  $(basename "$0") render --host nixlab
+  $(basename "$0") render --host nixlab --check
+  $(basename "$0") render --host nixlab --dry-run
+  $(basename "$0") render
+  HOST_PROFILE=nixlab $(basename "$0") render
+  $(basename "$0") pull --host nixlab
   $(basename "$0") link
+  $(basename "$0") link --host nixlab
   $(basename "$0") link --group core
   $(basename "$0") link --group=web
   SKILL_GROUP=core,web $(basename "$0") link
@@ -185,11 +193,6 @@ Examples:
   $(basename "$0") link claude,opencode
   $(basename "$0") all claude,opencode
   $(basename "$0") all claude --dry-run
-  CLAUDE_SETTINGS=ollama $(basename "$0") link claude
-  CODEX_SETTINGS=ollama $(basename "$0") link codex
-  CLAUDE_SETTINGS=ollama CODEX_SETTINGS=ollama $(basename "$0") link claude,codex
-  CLAUDE_SETTINGS=base $(basename "$0") link claude
-  CODEX_SETTINGS=base $(basename "$0") link codex
 EOF
 }
 
@@ -197,20 +200,21 @@ info()  { echo "$TAG_INFO  $*"; }
 warn()  { echo "$TAG_WARN  $*" >&2; }
 err()   { echo "$TAG_ERROR $*" >&2; }
 
-# Resolve a tool name to "src|dst|type" lines (one per link target).
-# Returns 1 if unknown.
+# Resolve a tool name to "src|dst|type" lines (one per target).
+# A render entry leaves the source and destination empty: the renderer owns
+# both. Returns 1 if unknown.
 resolve_tool() {
   local name="$1"
   case "$name" in
     claude)
-      echo "$TOOL_CLAUDE_SRC|$TOOL_CLAUDE_DST|file"
+      echo "||${RENDER_ENTRY_PREFIX}claude"
       echo "$TOOL_CLAUDE_CLAUDE_MD_SRC|$TOOL_CLAUDE_CLAUDE_MD_DST|file"
       echo "$TOOL_CLAUDE_AGENTS_DIR_SRC|$TOOL_CLAUDE_AGENTS_DIR_DST|dir"
       echo "$TOOL_CLAUDE_COMMANDS_DIR_SRC|$TOOL_CLAUDE_COMMANDS_DIR_DST|entries"
       echo "$TOOL_CLAUDE_SKILLS_DIR_SRC|$TOOL_CLAUDE_SKILLS_DIR_DST|entries"
       ;;
     opencode)
-      echo "$TOOL_OPENCODE_SRC|$TOOL_OPENCODE_DST|file"
+      echo "||${RENDER_ENTRY_PREFIX}opencode"
       echo "$TOOL_OPENCODE_AGENTSMD_SRC|$TOOL_OPENCODE_AGENTSMD_DST|file"
       echo "$TOOL_OPENCODE_AGENTS_SRC|$TOOL_OPENCODE_AGENTS_DST|dir"
       echo "$TOOL_OPENCODE_SKILLS_SRC|$TOOL_OPENCODE_SKILLS_DST|entries"
@@ -218,10 +222,10 @@ resolve_tool() {
       echo "$TOOL_OPENCODE_PLUGINS_SRC|$TOOL_OPENCODE_PLUGINS_DST|entries"
       ;;
     codex)
+      echo "||${RENDER_ENTRY_PREFIX}codex"
       echo "$TOOL_CODEX_AGENTS_DIR_SRC|$TOOL_CODEX_AGENTS_DIR_DST|dir"
       echo "$TOOL_CODEX_SKILLS_DIR_SRC|$TOOL_CODEX_SKILLS_DIR_DST|entries"
       echo "$TOOL_CODEX_AGENTSMD_SRC|$TOOL_CODEX_AGENTSMD_DST|file"
-      echo "$TOOL_CODEX_CONFIG_SRC|$TOOL_CODEX_CONFIG_DST|file"
       ;;
     *) err "Unknown tool: $name (available: claude, opencode, codex)"; return 1 ;;
   esac
@@ -260,20 +264,117 @@ check_lsp_deps() {
   fi
 }
 
+# Fail early when the config renderer cannot run. It needs tomllib (3.11+).
+require_renderer() {
+  if [[ ! -f "$RENDER_HELPER" ]]; then
+    err "Render helper not found: $RENDER_HELPER"
+    return 1
+  fi
+  if ! command -v python3 >/dev/null 2>&1; then
+    err "python3 is required to render configs (needs the tomllib module, Python 3.11+)"
+    return 1
+  fi
+}
+
+# Print the target the renderer installs for one tool. The renderer owns the
+# path, so ask it rather than repeating it here.
+render_target() {
+  local tool="$1"
+  python3 "$RENDER_HELPER" --print-target "$tool"
+}
+
+# Render one tool's config and install it. Args: <tool_name> [--dry-run|--check]
+# The renderer composes and validates the config. An install then loads the
+# opencode target with the real binary, renames a foreign file to <target>.bak,
+# and replaces the target atomically; --dry-run and --check write nothing, and
+# --check exits 1 on drift.
+render_one() {
+  local tool="$1"
+  local mode="${2:-}"
+  local target
+  local -a render_args=() host_args=()
+
+  mapfile -t host_args < <(host_render_args)
+  render_args+=("${host_args[@]+"${host_args[@]}"}")
+  case "$mode" in
+    --dry-run|--check) render_args+=("$mode") ;;
+    "")                render_args+=(--verify --backup-if-foreign) ;;
+    *)
+      err "Unknown render mode: $mode"
+      return 2
+      ;;
+  esac
+  render_args+=("$tool")
+
+  if [[ "$mode" == "--dry-run" ]]; then
+    if ! target="$(render_target "$tool")"; then
+      return 2
+    fi
+    info "Would render ($tool): $target"
+  fi
+
+  python3 "$RENDER_HELPER" "${render_args[@]}"
+}
+
 cmd_pull() {
   local dry_run=false
   [[ "${1:-}" == "--dry-run" ]] && dry_run=true
 
-  info "Pulling Ollama models from settings-ollama.json..."
-  for model in "${MODELS[@]}"; do
+  require_renderer || return 1
+
+  if [[ -z "$HOST" ]]; then
+    info "No host profile selected, nothing to pull."
+    return 0
+  fi
+
+  if ! $dry_run && ! command -v ollama >/dev/null 2>&1; then
+    err "ollama is not on PATH; cannot pull the $HOST models"
+    return 1
+  fi
+
+  local profile="$HOSTS_DIR/$HOST$HOST_PROFILE_SUFFIX"
+  local models
+  if ! models="$(python3 "$RENDER_HELPER" --pull --host "$HOST")"; then
+    err "Cannot read the pull entries from $profile"
+    return 1
+  fi
+
+  info "Pulling ollama models from $profile..."
+  local model
+  while IFS= read -r model; do
+    [[ -z "$model" ]] && continue
     if $dry_run; then
       info "Would pull: $model"
     else
       info "Pulling: $model"
       ollama pull "$model"
     fi
-  done
+  done <<< "$models"
   $dry_run || info "All models pulled."
+}
+
+# Render and install every tool's config, one tool at a time through
+# `render_one`, so the render and link paths install the same way. Args:
+# [--dry-run]
+# --check reports drift and exits 1; a compose, validate, verify, or IO error
+# exits 2.
+cmd_render() {
+  local mode="${1:-}"
+  local tool rc status=0
+
+  require_renderer || return 1
+
+  # --check wins over --dry-run: both print the same diff, but only --check
+  # sets the exit code.
+  $CHECK && mode="--check"
+
+  for tool in "${RENDER_TOOLS[@]}"; do
+    render_one "$tool" "$mode" && continue
+    rc=$?
+    [[ $rc -eq 2 ]] && return 2
+    status=1
+  done
+  return $status
 }
 
 # Group member name of a source entry: its basename without a .md suffix.
@@ -407,12 +508,19 @@ link_entries() {
 }
 
 # Link one src|dst|type entry. Args: <tool_name> <src> <dst> <type> [--dry-run]
+# A render entry carries neither a source nor a destination; it dispatches to
+# the renderer for that one tool.
 link_one() {
   local tool="$1"
   local src="$2"
   local dst="$3"
   local type="$4"
   local dry_run="${5:-}"
+
+  if [[ "$type" == "$RENDER_ENTRY_PREFIX"* ]]; then
+    render_one "${type#"$RENDER_ENTRY_PREFIX"}" "$dry_run"
+    return $?
+  fi
 
   if [[ "$type" == "entries" ]]; then
     if [[ ! -e "$src" && ! -L "$src" ]]; then
@@ -474,11 +582,13 @@ link_one() {
 }
 
 # Link one tool. Args: <tool_name> [--dry-run]
+# A renderer error (2) stops the tool before the rest of its entries are
+# linked: a config that cannot be composed or verified leaves no half install.
 link_tool() {
   local tool="$1"
   local dry_run="${2:-}"
 
-  local pairs failed=0
+  local pairs rc status=0
   if ! pairs="$(resolve_tool "$tool")"; then
     return 1
   fi
@@ -487,12 +597,13 @@ link_tool() {
     [[ -z "$pair" ]] && continue
     local src dst type
     IFS='|' read -r src dst type <<< "$pair"
-    if ! link_one "$tool" "$src" "$dst" "$type" "$dry_run"; then
-      failed=$((failed+1))
-    fi
+    link_one "$tool" "$src" "$dst" "$type" "$dry_run" && continue
+    rc=$?
+    [[ $rc -eq 2 ]] && return 2
+    status=1
   done <<< "$pairs"
 
-  return $failed
+  return $status
 }
 
 # Parse a comma-separated tool list into an array.
@@ -602,6 +713,43 @@ resolve_skill_groups() {
   parse_skill_groups "$spec"
 }
 
+# Select the host profile from --host, then HOST_PROFILE, then none. No host
+# means general-only: no provider and no model, so each tool uses its default.
+# `--host none` is the same as omitting it. Errors when the profile is missing.
+resolve_host() {
+  local profile
+  HOST=""
+  HOST_DOWNGRADE=false
+  if $HOST_FLAG_SET; then
+    HOST="$HOST_SPEC"
+  elif [[ -v HOST_PROFILE ]]; then
+    HOST="$HOST_PROFILE"
+  fi
+  if [[ "$HOST" == "$HOST_NONE" ]]; then
+    HOST=""
+    HOST_DOWNGRADE=true
+  fi
+  if [[ -z "$HOST" ]]; then
+    return 0
+  fi
+  profile="$HOSTS_DIR/$HOST$HOST_PROFILE_SUFFIX"
+  if [[ ! -f "$profile" ]]; then
+    err "Unknown host: $HOST (no host profile at $profile)"
+    return 1
+  fi
+}
+
+# Host flags for the renderer. An explicit `none` is passed through so a host
+# install can be downgraded on purpose; with no flag at all the renderer refuses
+# to drop a host that is already installed.
+host_render_args() {
+  if [[ -n "$HOST" ]]; then
+    printf -- '%s\n%s\n' --host "$HOST"
+  elif $HOST_DOWNGRADE; then
+    printf -- '%s\n%s\n' --host "$HOST_NONE"
+  fi
+}
+
 cmd_list_groups() {
   local group groups_members
   local -a members
@@ -618,15 +766,20 @@ cmd_link() {
   local dry_run="${1:-}"
   local tool_spec="${LINK_TOOLS:-opencode}"
 
+  require_renderer || return 1
   parse_tools "$tool_spec" || return 1
 
-  local failed=0
+  local rc failed=0
   local opencode_linked=false
   for tool in "${TOOLS[@]}"; do
-    if ! link_tool "$tool" "$dry_run"; then
+    if link_tool "$tool" "$dry_run"; then
+      if [[ "$tool" == "opencode" && "$dry_run" != "--dry-run" ]]; then
+        opencode_linked=true
+      fi
+    else
+      rc=$?
+      [[ $rc -eq 2 ]] && return 2
       failed=$((failed+1))
-    elif [[ "$tool" == "opencode" && "$dry_run" != "--dry-run" ]]; then
-      opencode_linked=true
     fi
   done
 
@@ -635,7 +788,8 @@ cmd_link() {
     check_lsp_deps
   fi
 
-  return $failed
+  [[ $failed -gt 0 ]] && return 1
+  return 0
 }
 
 cmd_all() {
@@ -683,11 +837,14 @@ cmd_sync() {
 
 # --- arg parsing ---
 DRY_RUN=false
+CHECK=false
 COMMAND=""
 LINK_TOOLS=""
 SYNC_ARGS=()
 GROUP_SPEC=""
 GROUP_FLAG_SET=false
+HOST_SPEC=""
+HOST_FLAG_SET=false
 
 ARGS=("$@")
 i=0
@@ -707,7 +864,29 @@ while [[ $i -lt ${#ARGS[@]} ]]; do
   fi
   case "$arg" in
     --dry-run) DRY_RUN=true ;;
+    --check) CHECK=true ;;
     -h|--help) COMMAND="help" ;;
+    --host)
+      if $HOST_FLAG_SET; then
+        err "Unexpected extra --host argument"
+        usage; exit 1
+      fi
+      i=$((i+1))
+      if [[ $i -ge ${#ARGS[@]} ]]; then
+        err "--host needs a value"
+        usage; exit 1
+      fi
+      HOST_SPEC="${ARGS[$i]}"
+      HOST_FLAG_SET=true
+      ;;
+    --host=*)
+      if $HOST_FLAG_SET; then
+        err "Unexpected extra --host argument"
+        usage; exit 1
+      fi
+      HOST_SPEC="${arg#--host=}"
+      HOST_FLAG_SET=true
+      ;;
     --group)
       if $GROUP_FLAG_SET; then
         err "Unexpected extra --group argument"
@@ -729,7 +908,7 @@ while [[ $i -lt ${#ARGS[@]} ]]; do
       GROUP_SPEC="${arg#--group=}"
       GROUP_FLAG_SET=true
       ;;
-    pull|link|all|list-groups|sync|help) COMMAND="$arg" ;;
+    pull|render|link|all|list-groups|sync|help) COMMAND="$arg" ;;
     *)
       # First non-command, non-flag arg is the optional tool list for link/all
       if [[ -z "$COMMAND" ]]; then
@@ -753,7 +932,19 @@ done
 
 : "${COMMAND:=all}"
 
-# Group selection only applies to link and all; ignored by pull, sync, help.
+# --check reports drift and is meaningful only for render; on any other command
+# it would install or pull while saying nothing.
+if $CHECK && [[ "$COMMAND" != "render" ]]; then
+  err "--check is only valid with render (it reports drift and exits 1)"
+  exit 1
+fi
+
+# Host selection applies to the commands that render or pull; list-groups,
+# sync, and help ignore --host. Group selection only applies to link and all.
+if [[ "$COMMAND" == "render" || "$COMMAND" == "link" || \
+      "$COMMAND" == "pull" || "$COMMAND" == "all" ]]; then
+  resolve_host || exit 1
+fi
 if [[ "$COMMAND" == "link" || "$COMMAND" == "all" ]]; then
   resolve_skill_groups || exit 1
 fi
@@ -764,6 +955,7 @@ $DRY_RUN && DRY_FLAG="--dry-run"
 case "$COMMAND" in
   help)  usage ;;
   pull)  cmd_pull "$DRY_FLAG" ;;
+  render) cmd_render "$DRY_FLAG" ;;
   link)  cmd_link "$DRY_FLAG" ;;
   list-groups) cmd_list_groups ;;
   sync)  cmd_sync "${SYNC_ARGS[@]+"${SYNC_ARGS[@]}"}" ;;

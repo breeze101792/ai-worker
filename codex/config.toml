@@ -1,13 +1,17 @@
-# Codex configuration — base variant.
+# Codex configuration: general settings, the same on every host.
 #
-# Global defaults with no local-endpoint routing: Codex uses its own default
-# provider, and no `model_providers` table appears here. The routed variant that
-# points Codex at the local Ollama gateway lives in codex/config-ollama.toml.
+# No model and no provider here. The model, its context window, and any
+# `model_providers` table come from `hosts/<host>.jsonc` and are injected at the
+# @@HOST_SCALARS@@ marker below by `setup.sh render --host <host>`. With no host
+# profile the marker is replaced by a comment and Codex uses its own default
+# provider and model.
 #
 # Codex reads this once at startup; restart Codex after changing it.
 #
 # TOML attaches every key to the table header above it, so all scalars are
-# grouped here at the top, after which come the tables.
+# grouped here at the top, after which come the tables. The marker sits at the
+# end of the scalar block for that reason: an injected table would otherwise
+# swallow any bare key that followed it.
 
 check_for_update_on_startup = false
 
@@ -18,15 +22,14 @@ approval_policy = "on-request"
 # Commands may write inside the workspace. Anything outside prompts.
 sandbox_mode = "workspace-write"
 
-# No `model_provider` key, so this stays on Codex's default provider.
-model = "gpt-5.4"
-model_context_window = 1000000
-model_auto_compact_token_limit = 900000
-
 # Carried over from the oh-my-codex config. See the OMX block note below.
 notify = ["node", "/usr/lib/node_modules/oh-my-codex/dist/scripts/notify-hook.js"]
 model_reasoning_effort = "high"
 developer_instructions = "You have oh-my-codex installed. AGENTS.md is your orchestration brain and the main orchestration surface. Use skill/keyword routing like $name plus spawned role-specialized subagents for specialized work. Codex native subagents are available via .codex/agents and may be used for independent parallel subtasks within a single session or team pane. Skills are loaded from installed SKILL.md files under .codex/skills, not from native agent TOMLs. Use workflow skills via $name when explicitly invoked or clearly routed by AGENTS.md. Treat installed prompts as narrower internal execution surfaces under AGENTS.md authority, even when user-facing docs prefer $name keywords."
+
+# Injected from hosts/<host>.jsonc by `setup.sh render --host <host>`:
+# model scalars here, then a [model_providers.<id>] table per provider.
+# @@HOST_SCALARS@@
 
 [sandbox_workspace_write]
 # No outbound network from sandboxed commands. The agent can still use its own

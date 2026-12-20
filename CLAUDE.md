@@ -5,25 +5,30 @@
 ## Agent config sync
 
 Agent definitions live in this repo and are symlinked into each tool's home so
-one source stays in sync across Claude Code and opencode.
+one source stays in sync across Claude Code and opencode. Each tool's config
+file is rendered instead: a general part here plus `hosts/<host>.jsonc` for the
+model provider, composed by `setup.sh render`.
 
 | Tool | Repo source | Installed to |
 | --- | --- | --- |
-| Claude Code | `claude/agents`, `claude/commands`, `claude/skills`, `claude/CLAUDE.md`, `claude/settings.json` or `claude/settings-ollama.json` | `~/.claude/...` |
-| opencode | `opencode/agents`, `opencode/commands`, `opencode/skills`, `opencode/AGENTS.md`, `opencode/opencode.jsonc` | `~/.config/opencode/...` |
-| Codex | `codex/agents` (TOML, converted from opencode), `codex/skills` (incl. commands converted to skills), `codex/AGENTS.md`, `codex/config.toml` | `~/.codex/agents`, `~/.agents/skills`, `~/.codex/AGENTS.md`, `~/.codex/config.toml` |
+| Claude Code | `claude/agents`, `claude/commands`, `claude/skills`, `claude/CLAUDE.md`, `claude/settings.json` + `hosts/<host>.jsonc` | `~/.claude/...` |
+| opencode | `opencode/agents`, `opencode/commands`, `opencode/skills`, `opencode/AGENTS.md`, `opencode/opencode.jsonc` + `hosts/<host>.jsonc` | `~/.config/opencode/...` |
+| Codex | `codex/agents` (TOML, converted from opencode), `codex/skills` (incl. commands converted to skills), `codex/AGENTS.md`, `codex/config.toml` + `hosts/<host>.jsonc` | `~/.codex/agents`, `~/.agents/skills`, `~/.codex/AGENTS.md`, `~/.codex/config.toml` |
 
 ### Sync command
 
 Run from this repo:
 
 ```bash
-bash setup.sh link
+bash setup.sh link --host <host>
 ```
 
-Link only one tool with `bash setup.sh link claude`, `bash setup.sh link opencode`, or `bash setup.sh link codex`.
-Add `--dry-run` to preview. `setup.sh all` also pulls the required ollama models
-before linking.
+Link only one tool with `bash setup.sh link claude --host <host>`, `bash setup.sh
+link opencode --host <host>`, or `bash setup.sh link codex --host <host>`.
+`<host>` names a profile in `hosts/`; without it, `HOST_PROFILE` is used, and
+with neither the configs render with no provider and no model. Add `--dry-run`
+to preview and `--check` (on `render`) to report drift. `setup.sh all --host
+<host>` also pulls that host profile's ollama models before linking.
 
 Skills and commands are split into groups: `core` holds the shared skills and
 every command except `/webapp`, and `web` holds `webapp-design` and `/webapp`.

@@ -312,9 +312,11 @@ The full pipeline and the valid agent frontmatter are defined in the
 
 | Tool | Repo source | Installed to |
 | --- | --- | --- |
-| opencode | `opencode/agents`, `opencode/commands`, `opencode/skills`, `opencode/AGENTS.md`, `opencode/opencode.jsonc` | `~/.config/opencode/...` |
-| Claude Code | `claude/agents`, `claude/commands`, `claude/skills`, `claude/CLAUDE.md`, `claude/settings.json` or `claude/settings-ollama.json` | `~/.claude/...` |
-| Codex | `codex/agents`, `codex/skills`, `codex/AGENTS.md`, `codex/config.toml` | `~/.codex/agents`, `~/.agents/skills`, `~/.codex/AGENTS.md`, `~/.codex/config.toml` |
+| opencode | `opencode/agents`, `opencode/commands`, `opencode/skills`, `opencode/AGENTS.md`, `opencode/opencode.jsonc` + `hosts/<host>.jsonc` | `~/.config/opencode/...` |
+| Claude Code | `claude/agents`, `claude/commands`, `claude/skills`, `claude/CLAUDE.md`, `claude/settings.json` + `hosts/<host>.jsonc` | `~/.claude/...` |
+| Codex | `codex/agents`, `codex/skills`, `codex/AGENTS.md`, `codex/config.toml` + `hosts/<host>.jsonc` | `~/.codex/agents`, `~/.agents/skills`, `~/.codex/AGENTS.md`, `~/.codex/config.toml` |
 
-Run `bash setup.sh link` from this repo to sync all three, or
-`bash setup.sh link <tool>` for one. See `CLAUDE.md` for details.
+Run `bash setup.sh link --host <host>` from this repo to sync all three, or
+`bash setup.sh link <tool> --host <host>` for one. Agent files are symlinked;
+the three config files are rendered from the general part plus the host profile.
+See `CLAUDE.md` for details.

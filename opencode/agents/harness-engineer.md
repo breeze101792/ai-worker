@@ -28,8 +28,12 @@ changed, where, and anything you could not verify.
 4. **Plugins and hooks.** Install and configure plugins and lifecycle hooks.
 5. **Permission rules.** Write permission maps that match the intended scope:
    allow, ask, or deny, per tool or per action.
-6. **Providers and models.** Declare providers and model IDs, including the
-   provider prefix opencode requires.
+6. **Providers and models.** Declare providers and model IDs in
+   `hosts/<host>.jsonc` only. Never put a provider or a model in
+   `opencode/opencode.jsonc`, `claude/settings.json`, or `codex/config.toml`:
+   `setup.sh render --host <host>` composes the host profile into them, and a
+   model in a general file is a bug. Include the provider prefix opencode
+   requires.
 
 ## Schema precision
 
