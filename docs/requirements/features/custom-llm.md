@@ -43,7 +43,10 @@ custom_llm/
   `${NAME}` inside it is **not** expanded (only host profiles expand).
 - `skills/<name>` is linked flat, exactly like a shared skill directory.
 - Neither path is required. An empty folder, or no folder, is a no-op.
-- `setup.sh` never creates or edits anything in the overlay directory.
+- The first `setup link` creates the folder and its `skills/` subdirectory when
+  they are absent, and writes nothing else: it never creates `AGENTS.md` and
+  never edits the contents. `render` and `--dry-run` create nothing. A plain
+  file at the overlay path makes `link` exit 1 naming the path.
 
 ## What gets installed
 
@@ -75,6 +78,7 @@ name `claude` and `codex` to get their links too.
 ### F-OVL-1 — Add or edit the overlay
 
 1. Create `../custom_llm/AGENTS.md` and/or `../custom_llm/skills/<name>/SKILL.md`.
+   If the folder is absent, the first `link` creates it with `skills/`.
 2. `bash setup.sh link opencode,claude,codex --host <host> --dry-run` — preview.
 3. `bash setup.sh link opencode,claude,codex --host <host>`.
 4. Restart the tools. For Codex, the render in step 3 already re-baked the text.
@@ -97,7 +101,8 @@ or pass `--custom-dir /path/to/folder` to `render-configs.py`.
 
 | Case | Behaviour |
 | --- | --- |
-| Overlay folder absent | `link` makes no custom links; `render` leaves `developer_instructions` equal to the general value |
+| Overlay folder absent | `link` creates the empty folder with `skills/` and makes no custom links; `render` leaves `developer_instructions` equal to the general value |
+| Plain file at the overlay path | `setup link` exits 1, stderr `Custom overlay is not a directory: <path>`; the file is untouched |
 | `AGENTS.md` absent, `skills/` present | skills link; no `LOCAL.md`; codex config unchanged |
 | Custom skill name equals a repo shared skill, or for a selected tool one of its own skills | `setup.sh link` exits 1, stderr `Custom skill name collision: <name>`; no custom skill link is written for any tool in that run (all names are scanned before the first custom link) |
 | `--group core` | custom skills still link; the group filter applies to repo entries only |
@@ -116,7 +121,7 @@ or pass `--custom-dir /path/to/folder` to `render-configs.py`.
 
 | ID | Criterion |
 | --- | --- |
-| REQ-OVL-001 | Overlay directory resolves as rule 1→2→3, normalised to an absolute path; an absent directory is never an error; `setup.sh` passes its resolved folder to the renderer as `--custom-dir` |
+| REQ-OVL-001 | Overlay directory resolves as rule 1→2→3, normalised to an absolute path; an absent directory is created empty by `link` (not by `render` or `--dry-run`), a plain file at that path exits 1, and `setup.sh` passes its resolved folder to the renderer as `--custom-dir` |
 | REQ-OVL-002 | With `AGENTS.md` present, the two `LOCAL.md` symlinks exist and the Codex rendered `developer_instructions` ends with the overlay text after one blank line; with it absent, no link is created and Codex text carries it not at all |
 | REQ-OVL-003 | Every `<overlay>/skills/<name>` directory is a flat symlink in all three skill directories, independent of `--group` |
 | REQ-OVL-004 | A name colliding with a repo skill exits 1 naming the name, before any custom link is written for any tool in that run |
@@ -131,12 +136,12 @@ Source files to change (`build`), no other product file:
 
 | File | Change |
 | --- | --- |
-| `setup.sh` | constants for the overlay env name, default sibling path, `AGENTS.md`, `skills`, `LOCAL.md`; resolve the overlay dir once to an absolute path without `..`; always pass `--custom-dir <resolved>` to `render_one`'s renderer call; in `link_tool`, after a tool's repo entries, run a custom phase: scan overlay skill names against repo skill names for all named tools first (collision → exit 1, no custom links written), then link `LOCAL.md` (opencode, claude) and the skill entries (all three) by their own rule, not through `link_one` (whose missing-source check would exit 2); a symlink under the overlay is "ours" for in-place replacement in the repo pass, is never group-filtered, and is removed only when its source is gone; bash 3.2 only (MOD-0003) |
+| `setup.sh` | constants for the overlay env name, default sibling path, `AGENTS.md`, `skills`, `LOCAL.md`; resolve the overlay dir once to an absolute path without `..`; create the folder and its `skills/` on a real `link` when absent; always pass `--custom-dir <resolved>` to `render_one`'s renderer call; in `link_tool`, after a tool's repo entries, run a custom phase: scan overlay skill names against repo skill names for all named tools first (collision → exit 1, no custom links written), then link `LOCAL.md` (opencode, claude) and the skill entries (all three) by their own rule, not through `link_one` (whose missing-source check would exit 2); a symlink under the overlay is "ours" for in-place replacement in the repo pass, is never group-filtered, and is removed only when its source is gone; bash 3.2 only (MOD-0003) |
 | `scripts/render-configs.py` | `--custom-dir DIR`; resolution CLI > `CUSTOM_LLM_DIR` > `<repo>/../custom_llm`, normalised; in `compose_codex`, rewrite the `developer_instructions` assignment through the TOML string encoder with general text + `"\n\n"` + trimmed overlay `AGENTS.md` when the file exists and is non-empty (one assignment, no raw append); no `${NAME}` expansion; no change to other tools, markers, modes, or `--verify` |
 | `opencode/opencode.jsonc` | add `"instructions": ["~/.config/opencode/LOCAL.md"]` |
 | `claude/CLAUDE.md` | add final line `@~/.claude/LOCAL.md` |
 | `tests/harness.py` | add `custom_llm` to `SNAPSHOT_ROOTS` |
-| `tests/test_overlay.py` | new module, block L cases T-0200…T-0216 |
+| `tests/test_overlay.py` | new module, block L cases T-0200…T-0217 |
 | `README.md`, `CLAUDE.md` | document the overlay folder, `CUSTOM_LLM_DIR`, and the Codex re-render note |
 
 `scripts/setup-ui.sh` needs no change: `setup` and `full` already run `link`.

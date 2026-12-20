@@ -13,7 +13,7 @@
 - Custom overlay feature (`docs/requirements/features/custom-llm.md`):
   `setup.sh link` linking the standalone `../custom_llm` prompt and skills, and
   `render-configs.py` appending the overlay prompt to the Codex
-  `developer_instructions`. Cases T-0200…T-0216.
+  `developer_instructions`. Cases T-0200…T-0217.
 
 ## Should-have
 
@@ -31,7 +31,7 @@
 | Windows | The scripts are POSIX shell. |
 | Refactoring the scripts for testability | Forbidden by REQ-TEST-018. |
 | Testing the agents' runtime behaviour | The subject is the three scripts. |
-| Creating or editing `../custom_llm` itself | The overlay folder is standalone and owned by the user; setup only reads it. |
+| Populating `../custom_llm` | Setup creates the empty folder and `skills/` on the first `link`; the prompt and skill contents stay the user's. |
 | Overlay agents, commands, or per-skill groups | The overlay carries `AGENTS.md` and `skills/` only (features/custom-llm.md). |
 | Verifying that the tools actually load `LOCAL.md` | Native include behaviour is established from tool docs/binaries (ADR-0007); the suite asserts what setup installs. |
 

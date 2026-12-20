@@ -155,7 +155,8 @@ Commands:
                     A standalone overlay folder is linked too: its AGENTS.md
                     becomes ~/.config/opencode/LOCAL.md and ~/.claude/LOCAL.md,
                     and its skills/ entries link beside the shared ones. The
-                    folder defaults to ../custom_llm; see CUSTOM_LLM_DIR.
+                    folder defaults to ../custom_llm and is created empty on
+                    the first link; see CUSTOM_LLM_DIR.
   list-groups       List skill groups with their member counts and members
   sync [ARGS]       Check or propagate opencode agent changes into the Claude
                     Code and Codex mirrors. Defaults to a drift report.
@@ -214,8 +215,8 @@ Environment:
   SKILL_GROUP       Skill groups to link when --group is absent (default: all)
                     Comma-separated, e.g. SKILL_GROUP=core,web
   CUSTOM_LLM_DIR    Standalone overlay folder holding AGENTS.md and skills/
-                    (default: the repository's sibling custom_llm). Read by
-                    link and render; absent means no overlay.
+                    (default: the repository's sibling custom_llm, created
+                    empty by link when absent). Read by link and render.
 
 Exit codes:
   0  Success; also a quit from the ui, and a plan printed by --print-plan
@@ -920,6 +921,30 @@ link_custom_overlay() {
   return 0
 }
 
+# Create the overlay folder and its skills directory the first time `link`
+# runs. Only these two directories are created; AGENTS.md stays absent until
+# the user writes it, and no content is ever written into the folder.
+ensure_custom_dir() {
+  local dry_run="$1"
+
+  if [[ -d "$CUSTOM_DIR" ]]; then
+    return 0
+  fi
+  if [[ -e "$CUSTOM_DIR" ]]; then
+    err "Custom overlay is not a directory: $CUSTOM_DIR"
+    return 1
+  fi
+  if [[ "$dry_run" == "--dry-run" ]]; then
+    info "Would create custom overlay: $CUSTOM_DIR"
+    return 0
+  fi
+  if ! mkdir -p "$CUSTOM_DIR/$CUSTOM_SKILLS_DIR_NAME"; then
+    err "Cannot create custom overlay: $CUSTOM_DIR"
+    return 1
+  fi
+  info "Created custom overlay: $CUSTOM_DIR"
+}
+
 # Fail before anything is linked when an overlay skill name collides with a
 # shared repo skill, or with an own skill of a selected tool. One collision
 # stops the whole run: the user must rename the overlay skill.
@@ -1221,6 +1246,7 @@ cmd_link() {
 
   require_renderer || return 1
   parse_tools "$tool_spec" || return 1
+  ensure_custom_dir "$dry_run" || return 1
   check_custom_skill_collisions || return 1
 
   local rc failed=0

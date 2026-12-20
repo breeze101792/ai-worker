@@ -154,7 +154,7 @@ absent; nothing is ever written into it. Design:
 | else `<repo>/../custom_llm` (`<repo>` = directory holding `setup.sh`, or `--repo` for the renderer) | both |
 | the result is normalised to an absolute path with `..` collapsed before it is read or linked; a relative value is taken against the command's working directory | both |
 | `setup.sh` resolves the folder once and passes it to every renderer call as `--custom-dir`, so both processes use the same folder | `setup.sh` |
-| absent directory is not an error; no overlay links are created, stale ones are removed, Codex text is unchanged | both |
+| absent directory: `setup.sh link` creates it with a `skills/` subdirectory, writes nothing else, creates no overlay links, removes stale ones, and leaves the Codex text unchanged; `render` and `--dry-run` create nothing; a plain file at that path exits 1 | `setup.sh` |
 
 ### Overlay layout
 

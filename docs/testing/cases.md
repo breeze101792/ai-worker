@@ -216,7 +216,7 @@ dumped plan line is executed in the sandbox.
 | T-0189 | REQ-UI-014 | pty window 80x24 | `setup`, resize to 100x40 (ioctl + `SIGWINCH`), then `q` | the first frame is 24x80; after the resize a full `\e[H\e[J` repaint occurs and the final screen is 40 rows of 100 columns with intact borders |
 | T-0190 | REQ-UI-014 | pty window 80x24 | `setup`, resize to 30x10 (ioctl + `SIGWINCH`) | exit 1, stderr `ui needs at least 40 columns (have 30)`, no frame painted after the resize, tree unchanged |
 
-## L — custom overlay (T-0200…T-0216)
+## L — custom overlay (T-0200…T-0217)
 
 Fixture "overlay" is `<sb>/custom_llm/AGENTS.md` plus skill dirs under
 `<sb>/custom_llm/skills/`; the default location is `<repo>/../custom_llm`.
@@ -224,7 +224,7 @@ Fixture "overlay" is `<sb>/custom_llm/AGENTS.md` plus skill dirs under
 
 | ID | REQ | Arrange | Run | Expect |
 | --- | --- | --- | --- | --- |
-| T-0200 | REQ-OVL-001, REQ-OVL-008 | no `custom_llm/` in the sandbox | `setup link opencode,claude,codex --host nixlab` | exit 0; no `LOCAL.md` anywhere under `home`; codex `developer_instructions` equals the general value; `custom_llm/` still absent |
+| T-0200 | REQ-OVL-001, REQ-OVL-008 | no `custom_llm/` in the sandbox | `setup link opencode,claude,codex --host nixlab --dry-run`, then the same without `--dry-run` | dry run exit 0 with `Would create custom overlay`, tree unchanged; real link exit 0, `custom_llm/skills` exists, `AGENTS.md` absent, no `LOCAL.md` under `home`, codex `developer_instructions` equals the general value |
 | T-0201 | REQ-OVL-002, REQ-OVL-003, REQ-OVL-008 | `custom_llm/AGENTS.md`; `custom_llm/skills/one/SKILL.md`, `two/SKILL.md` | `setup link opencode,claude,codex --host nixlab` | exit 0; both `LOCAL.md` are symlinks to the absolute `<sb>/custom_llm/AGENTS.md` (no `..` in the link text); all three skill dirs carry `one` and `two` as symlinks to `<sb>/custom_llm/skills/{one,two}` beside the repo skill links |
 | T-0202 | REQ-OVL-001 | real overlay `<sb>/overlay-real` with `AGENTS.md` text `ELSE`, reached through the symlink `<sb>/elsewhere`; `CUSTOM_LLM_DIR=<sb>/elsewhere` (absolute); no `custom_llm/` | `setup link opencode,codex --host nixlab`; then delete `overlay-real/AGENTS.md` and `setup link opencode` again | first: exit 0, `LOCAL.md` is an absolute link to `<sb>/overlay-real/AGENTS.md` with no `..`, rendered `config.toml` ends with `ELSE`; second: exit 0 and `LOCAL.md` removed (symlinked overlay resolved) |
 | T-0203 | REQ-OVL-002 | overlay with `AGENTS.md` text `HOST-NOTE`; fresh `home` | `setup link opencode,claude,codex --host nixlab` | parsed `opencode.jsonc` `instructions` contains `~/.config/opencode/LOCAL.md`; `claude/CLAUDE.md` (read through the link) last non-empty line is `@~/.claude/LOCAL.md`; rendered `config.toml` `developer_instructions` starts with the general text, then one blank line, then `HOST-NOTE` |
@@ -241,3 +241,4 @@ Fixture "overlay" is `<sb>/custom_llm/AGENTS.md` plus skill dirs under
 | T-0214 | REQ-OVL-007 | overlay `AGENTS.md` is three lines containing a double quote and a backslash; `home` rendered without overlay first | `setup render --host nixlab`; then `setup render --host nixlab --check` | exit 0; `config.toml` parses with `tomllib`; its `developer_instructions` equals general text + `\n\n` + the exact overlay text; check exit 0 |
 | T-0215 | REQ-OVL-005 | no `AGENTS.md`; real file at `home/.claude/LOCAL.md` and foreign symlink at `home/.config/opencode/LOCAL.md` → `home/elsewhere.md` | `setup link opencode,claude --host nixlab` | exit 0; both entries byte-identical to before; no `.bak` |
 | T-0216 | REQ-OVL-004 | fresh `home` linked with overlay skill `one`; then add a repo shared skill named `one`; snapshot | `setup link opencode --host nixlab` | exit 1, stderr `Custom skill name collision: one`; the tree is unchanged, `home/.config/opencode/skills/one` still links to the overlay skill, and no `.bak` exists |
+| T-0217 | REQ-OVL-001 | a plain file written at `custom_llm` | `setup link opencode --host nixlab` | exit 1, stderr `Custom overlay is not a directory: <path>`, the file's content unchanged |

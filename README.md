@@ -270,8 +270,9 @@ directories, beside the shared ones. opencode and Claude read the prompt through
 one fixed include each (`instructions` in `opencode.jsonc`, `@~/.claude/LOCAL.md`
 in `claude/CLAUDE.md`); Codex has no file include, so the renderer appends the
 text to `developer_instructions` and you must run `setup.sh render --host <host>`
-again after editing it. A missing overlay is a no-op. A skill name that collides
-with a repo skill stops the run with exit 1.
+again after editing it. The first `setup.sh link` creates the folder and its
+`skills/` when they are absent; it writes nothing else. A skill name that
+collides with a repo skill stops the run with exit 1.
 
 Skills and commands are grouped. The group is a directory under `skills/`:
 `core` holds the skills that work anywhere and every command except `/webapp`,

@@ -71,7 +71,7 @@ all three skill directories; `render-configs.py` appends the text to the Codex
 one line in `opencode/opencode.jsonc` and `claude/CLAUDE.md`. Spec in
 [requirements/features/custom-llm.md](requirements/features/custom-llm.md),
 requirements REQ-OVL-001…008, contract IF-0005, decision ADR-0007, cases
-T-0200…T-0216.
+T-0200…T-0217.
 
 ## Open questions
 

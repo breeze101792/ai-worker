@@ -25,7 +25,7 @@
 | REQ-TEST-019 | T-0008, T-0009 | covered |
 | REQ-TEST-020 | T-0001, T-0002, T-0003 | covered |
 | REQ-TEST-021 | T-0051, T-0066 | covered |
-| REQ-OVL-001 | T-0200, T-0202, T-0211; inspection: `setup.sh` passes its resolved folder as `--custom-dir` on every render | covered |
+| REQ-OVL-001 | T-0200, T-0202, T-0211, T-0217; inspection: `setup.sh` passes its resolved folder as `--custom-dir` on every render | covered |
 | REQ-OVL-002 | T-0201, T-0203, T-0204 | covered |
 | REQ-OVL-003 | T-0201, T-0205 | covered |
 | REQ-OVL-004 | T-0206, T-0216 | covered |
@@ -107,7 +107,7 @@ No requirement is unverified.
 | T-0207, T-0208, T-0215 | REQ-OVL-005 |
 | T-0209 | REQ-OVL-006 |
 | T-0210, T-0213, T-0214 | REQ-OVL-007 |
-| T-0211 | REQ-OVL-001 |
+| T-0211, T-0217 | REQ-OVL-001 |
 | T-0212 | REQ-OVL-008 |
 
 ## Contract → test

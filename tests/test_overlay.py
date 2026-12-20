@@ -66,14 +66,21 @@ def custom_link(sandbox: harness.Sandbox, name: str) -> str:
 
 class OverlayCases(harness.SandboxTestCase):
     def test_t0200_no_overlay_changes_nothing(self) -> None:
-        """T-0200: with no overlay folder, link and render behave as before."""
+        """T-0200: link creates the empty overlay; no prompt or skill is linked."""
         sandbox = self.sandbox()
+        before = sandbox.snapshot()
+        dry = sandbox.run(["setup", "link", "opencode,claude,codex",
+                           "--host", "nixlab", "--dry-run"])
+        self.assertExit(dry, 0)
+        self.assertOnStdout("Would create custom overlay", dry)
+        sandbox.assert_unchanged(before)
         result = sandbox.run(["setup", "link", "opencode,claude,codex",
                               "--host", "nixlab"])
         self.assertExit(result, 0)
+        self.assertExists(sandbox, f"{CUSTOM_DIR}/skills", result)
+        self.assertMissing(sandbox, CUSTOM_PROMPT, result)
         self.assertMissing(sandbox, OPENCODE_LOCAL, result)
         self.assertMissing(sandbox, CLAUDE_LOCAL, result)
-        self.assertMissing(sandbox, CUSTOM_DIR, result)
         self.assertEqual(codex_developer(sandbox), general_developer(sandbox))
 
     def test_t0201_default_overlay_links_prompt_and_skills(self) -> None:
@@ -416,6 +423,15 @@ class OverlayCases(harness.SandboxTestCase):
         for path in (OPENCODE_LOCAL, CLAUDE_LOCAL):
             sandbox.assert_unchanged(before, within=path)
         self.assertFalse(sandbox.exists(f"{CLAUDE_LOCAL}{BACKUP_SUFFIX}"))
+
+    def test_t0217_overlay_path_must_be_a_directory(self) -> None:
+        """T-0217: a plain file at the overlay path is refused, not overwritten."""
+        sandbox = self.sandbox()
+        sandbox.write_text(CUSTOM_DIR, "not a folder\n")
+        result = sandbox.run(["setup", "link", "opencode", "--host", "nixlab"])
+        self.assertExit(result, 1)
+        self.assertOnStderr("Custom overlay is not a directory:", result)
+        self.assertEqual(sandbox.read_text(CUSTOM_DIR), "not a folder\n")
 
     def test_t0216_overlay_name_collision_writes_nothing(self) -> None:
         """T-0216: a later repo skill with an overlay name stops the next run."""

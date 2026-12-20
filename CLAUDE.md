@@ -27,7 +27,9 @@ skills flat into all three skill directories; the renderer appends the prompt
 to the Codex `developer_instructions`. The include hooks are the `instructions`
 array in `opencode/opencode.jsonc` and the final `@~/.claude/LOCAL.md` line in
 `claude/CLAUDE.md`. A missing overlay is a no-op; Codex needs another render
-after the prompt changes. Design: `docs/requirements/features/custom-llm.md`.
+after the prompt changes. The first `link` creates the folder and `skills/` if
+they are absent; `render` and `--dry-run` never do. Design:
+`docs/requirements/features/custom-llm.md`.
 
 ### Sync command
 
