@@ -148,7 +148,11 @@ Commands:
                       sync apply <agent>            copy body + description
                       sync apply <agent> --dry-run  show the diff only
                       sync apply --all              every agent (review first)
+                      sync audit                    audit every mirror and source
                       sync list                     per-agent mirror state
+                    apply audits every named agent, and the audit is
+                    mandatory: a foreign frontmatter key, a \`model\` key, or a
+                    model ID a host profile names fails it (exit 1).
                     --tool claude|codex|both must come after the action word,
                     e.g. \`sync apply <agent> --tool codex\`.
   all [TOOLS]       Run pull + link (default if no command given)
@@ -185,7 +189,7 @@ Environment:
 
 Exit codes:
   0  Success
-  1  Drift under --check, or a usage error
+  1  Drift under --check or a sync check, a failed audit, or a usage error
   2  Compose, validate, verify, or IO error
 
 Examples:

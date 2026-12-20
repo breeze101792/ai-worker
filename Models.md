@@ -77,7 +77,8 @@ file has to change when a host or a model changes.
 2. Leave the model out of every agent file. No `model` line in opencode, no
    `model` key in Claude Code or Codex. The profile stays a note in the roster
    and the role description.
-3. Mirror the change to `claude/agents/` and `codex/agents/` in their formats.
+3. Propagate the body and description to the mirrors:
+   `bash setup.sh sync apply <agent> --tool both`.
 4. Update the dispatch tables in each tool's rules file
    (`opencode/AGENTS.md`, `claude/CLAUDE.md`, `codex/AGENTS.md`).
 5. Run `bash setup.sh link --host <host>` and restart the affected tools.

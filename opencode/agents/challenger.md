@@ -39,7 +39,8 @@ reality.
    usually not.
 6. **Check it against reality.** Does the proposal match the codebase, the
    constraints, and the facts? Dispatch `researcher` when a claim depends on a
-   fact you cannot confirm, and `explore` to read the code it touches.
+   fact you cannot confirm, and the exploration agent to read the code it
+   touches.
 
 ## Output
 

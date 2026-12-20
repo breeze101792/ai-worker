@@ -12,7 +12,8 @@ What it never touches:
   `permission` map to Claude `tools` and Codex TOML `name`, which differ by
   design.
 - The file name, and any mirror file that does not exist. The primaries
-  `build` and `plan` are opencode-only and stay that way.
+  `build`, `plan`, and `design` are opencode-only and stay that way; `ai` is
+  the one primary with a mirror, so Claude Code and Codex can spawn it.
 - Agents the caller did not name, unless `--all` is given.
 
 Agent bodies are tool-neutral, so a body difference means a hand edit to a
@@ -28,17 +29,34 @@ Requires Python 3.11+ for `tomllib`.
 Usage:
     sync-agents.py check [--tool claude|codex|both] [agent ...]
     sync-agents.py apply [--tool claude|codex|both] [--all | agent ...]
+    sync-agents.py audit [--tool claude|codex|both]
     sync-agents.py list [--tool claude|codex|both]
 
-`--tool` goes after the subcommand. `check` exits 1 when any named mirror has
-drifted, so it can gate a commit.
+`--tool` goes after the subcommand. `check` exits 1 when a named mirror has
+drifted or the audit fails, so it can gate a commit.
+
+The audit is the second mandatory half of a sync. `apply` runs it over every
+named agent after writing, `check` folds it into the report, and `audit` runs it
+alone. Two findings fail:
+
+- a frontmatter key that another tool's format defines — `mode` or `permission`
+  in a Claude Code mirror, `tools` in a Codex one — because the file is then not
+  the format its tool reads;
+- a `model` key, or a model ID that a host profile names. No agent file pins a
+  model: `setup.sh render --host <host>` takes it from `hosts/<host>.jsonc`.
+
+A body phrase that names one tool's mechanism — the `task` tool, `spawn_agent`,
+`mode: primary` — is reported without failing, because a reader has to judge it:
+`harness-engineer` names `opencode.jsonc` on purpose.
 """
 
 from __future__ import annotations
 
 import argparse
 import difflib
+import importlib.util
 import os
+import re
 import sys
 import tempfile
 import tomllib
@@ -57,6 +75,46 @@ CODEX_OPEN = 'developer_instructions = """'
 CODEX_CLOSE = '"""'
 # A YAML scalar that starts with one of these needs quoting to stay a string.
 YAML_INDICATORS = "-?:,[]{}#&*!|>'\"%@`"
+# Post-sync audit. An agent file may carry only its own tool's frontmatter keys,
+# and no model: every agent runs the session model, and the host profile
+# supplies it at render time.
+MIRROR_KEYS = {
+    "claude": ("name", "description", "tools"),
+    "codex": ("name", "description", "developer_instructions"),
+}
+# Keys the other two formats define. The opencode source is checked for these
+# only: the rest of its frontmatter is opencode's own schema, so a whitelist
+# there would reject a field the format documents.
+SOURCE_FOREIGN_KEYS = ("name", "tools", "developer_instructions")
+# Advisory when absent: Claude Code's `tools` is optional, and so are opencode's
+# `mode` and `permission`. A missing `description` is caught by the readers.
+REQUIRED_KEYS = {
+    "opencode": ("description",),
+    "claude": ("description",),
+    "codex": ("name", "description", "developer_instructions"),
+}
+MODEL_KEY = "model"
+MODEL_ENV_SUFFIX = "_MODEL"
+MODEL_FINDING = "`model` key: a model key pins a model; the host profile supplies it"
+# A model ID as a whole token: `glm-5.3:cloud` must not match inside another ID,
+# and the trailing dot of a sentence must not hide it.
+MODEL_REFERENCE = r"(?<![A-Za-z0-9_.:-]){}(?![A-Za-z0-9_:-])"
+# A body phrase that names one tool's mechanism, with the tool it belongs to.
+# The audit reports one found in another tool's file, where the mechanism does
+# not exist, so the reader can judge whether the body is tool-neutral.
+LEAK_TOKENS = (
+    ("opencode", "`task`"),
+    ("opencode", "task tool"),
+    ("opencode", "mode: primary"),
+    ("opencode", "permission.task"),
+    ("opencode", "`explore`"),
+    ("opencode", "`general`"),
+    ("codex", "spawn_agent"),
+)
+HOSTS_DIR = REPO_ROOT / "hosts"
+# The renderer parses JSONC and knows which keys carry a model, so reuse it
+# instead of growing a second parser and a second idea of what a model ID is.
+RENDER_SCRIPT = REPO_ROOT / "scripts" / "render-configs.py"
 EXIT_OK = 0
 EXIT_DRIFT = 1
 EXIT_USAGE = 2
@@ -273,6 +331,182 @@ def drift_fields(tool: str, agent: str, src_body: str, src_desc: str) -> list[st
     return fields
 
 
+def markdown_keys(path: Path) -> list[str]:
+    """The frontmatter key names of a markdown agent file, in order."""
+    lines = read_text(path).split("\n")
+    if not lines or lines[0] != MD_FENCE:
+        raise AgentFormatError(f"{path}: missing opening {MD_FENCE}")
+    try:
+        close = lines.index(MD_FENCE, 1)
+    except ValueError:
+        raise AgentFormatError(f"{path}: missing closing {MD_FENCE}") from None
+    keys = []
+    for line in lines[1:close]:
+        # Only a column-zero line is a key; the indented ones are nested values.
+        if not line or line[0] in " \t#" or ":" not in line:
+            continue
+        keys.append(line.split(":", 1)[0])
+    return keys
+
+
+def toml_keys(path: Path) -> list[str]:
+    try:
+        return list(tomllib.loads(read_text(path)))
+    except tomllib.TOMLDecodeError as exc:
+        raise AgentFormatError(f"{path}: cannot parse ({exc})") from None
+
+
+def agent_keys(tool: str, path: Path) -> list[str]:
+    return toml_keys(path) if tool == "codex" else markdown_keys(path)
+
+
+def render_module():
+    """Load scripts/render-configs.py, for its host-profile loader."""
+    if not RENDER_SCRIPT.is_file():
+        raise AgentFormatError(f"{RENDER_SCRIPT}: missing, cannot read a profile")
+    spec = importlib.util.spec_from_file_location("render_configs", RENDER_SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    # Its frozen dataclasses resolve their annotations through sys.modules, so
+    # the module has to be registered before it executes.
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def model_forms(value: str) -> set[str]:
+    """A model ID as written, and without its `provider/` prefix.
+
+    The host profile names `opencode.model` with the prefix opencode requires,
+    while Claude Code and Codex carry the bare ID, so both are checked.
+    """
+    forms = {value}
+    if "/" in value:
+        forms.add(value.rsplit("/", 1)[1])
+    return forms
+
+
+def profile_models(profile: dict) -> set[str]:
+    """The model IDs one host profile names, from every key that carries one."""
+    tokens: set[str] = set()
+    for entry in profile.get("pull") or []:
+        if isinstance(entry, str):
+            tokens.update(model_forms(entry))
+    opencode = profile.get("opencode") or {}
+    if isinstance(opencode.get("model"), str):
+        tokens.update(model_forms(opencode["model"]))
+    for provider in (opencode.get("provider") or {}).values():
+        models = (provider or {}).get("models") or {}
+        for entry in models:
+            tokens.update(model_forms(entry))
+    env = (profile.get("claude") or {}).get("env") or {}
+    for key, value in env.items():
+        if key.endswith(MODEL_ENV_SUFFIX) and isinstance(value, str) and value:
+            tokens.update(model_forms(value))
+    codex = profile.get("codex") or {}
+    if isinstance(codex.get("model"), str):
+        tokens.update(model_forms(codex["model"]))
+    return tokens
+
+
+def names_model(text: str, model: str) -> bool:
+    """True when `text` names `model` as a whole token."""
+    return re.search(MODEL_REFERENCE.format(re.escape(model)), text) is not None
+
+
+def host_model_tokens() -> tuple[str, ...]:
+    """Every model ID the host profiles name, for the agent-file check.
+
+    The renderer's own loader is used, so the check sees the same profile the
+    tool does: validated, and with every `${NAME}` expanded. A profile that
+    cannot load therefore fails the audit instead of yielding no tokens.
+    """
+    if not HOSTS_DIR.is_dir():
+        raise AgentFormatError(f"{HOSTS_DIR}: no host profiles to audit against")
+    jsonc = render_module()
+    tokens: set[str] = set()
+    for path in sorted(HOSTS_DIR.glob("*.jsonc")):
+        try:
+            profile = jsonc.load_host(REPO_ROOT, path.stem)
+        except jsonc.ConfigError as exc:
+            raise AgentFormatError(str(exc)) from None
+        tokens.update(profile_models(profile))
+    if not tokens:
+        raise AgentFormatError(f"{HOSTS_DIR}: no model ID in any host profile")
+    return tuple(sorted(tokens))
+
+
+def audit_file(
+    tool: str, path: Path, models: tuple[str, ...]
+) -> tuple[list[str], list[str]]:
+    """Return (hard, advisory) findings for one agent file of `tool`'s format.
+
+    Hard: a key another tool's format defines, a `model` key, or a model ID.
+    Advisory: a missing optional key, or a body phrase that names one tool's
+    mechanism — `harness-engineer` may name `opencode.jsonc` on purpose.
+    """
+    hard: list[str] = []
+    advisory: list[str] = []
+    keys = agent_keys(tool, path)
+    mirror_keys = MIRROR_KEYS.get(tool)
+    for key in keys:
+        if key == MODEL_KEY:
+            hard.append(MODEL_FINDING)
+        elif mirror_keys is None and key in SOURCE_FOREIGN_KEYS:
+            hard.append(f"foreign key: `{key}` is not {tool}'s")
+        elif mirror_keys is not None and key not in mirror_keys:
+            hard.append(f"foreign key: `{key}` is not {tool}'s")
+    for key in REQUIRED_KEYS[tool]:
+        if key not in keys:
+            advisory.append(f"missing key: `{key}`")
+    text = read_text(path)
+    for origin, token in LEAK_TOKENS:
+        if origin != tool and token in text:
+            advisory.append(f"tool-specific: {token} belongs to {origin}")
+    for model in models:
+        if names_model(text, model):
+            hard.append(f"model: {model} is a host model ID")
+    return hard, advisory
+
+
+def audit_targets(agent: str, tools: list[str]):
+    """The files the audit reads for one agent: its source, then its mirrors."""
+    yield "source", "opencode", SOURCE_DIR / f"{agent}.md"
+    for tool in tools:
+        path = mirror_path(tool, agent)
+        if path.exists():
+            yield tool, tool, path
+
+
+def audit_failure(count: int) -> str:
+    return (
+        f"{count} audit finding(s). Fix the file named above: delete a `model`"
+        " key or a host model ID, and hand-edit a foreign key, because sync"
+        " copies only the body and `description`."
+    )
+
+
+def print_findings(
+    tool: str, agent: str, hard: list[str], advisory: list[str]
+) -> None:
+    status = "fail" if hard else "warn" if advisory else "ok"
+    print(f"{status:<10} {agent:<22} {tool}")
+    for message in hard + advisory:
+        print(f"    {message}")
+
+
+def audit_report(
+    agents: list[str], tools: list[str], models: tuple[str, ...]
+) -> int:
+    """Print the audit for each source agent and each of its mirrors."""
+    hard_count = 0
+    for agent in agents:
+        for scope, tool, path in audit_targets(agent, tools):
+            hard, advisory = audit_file(tool, path, models)
+            print_findings(scope, agent, hard, advisory)
+            hard_count += len(hard)
+    return hard_count
+
+
 def render(tool: str, agent: str, src_body: str, src_desc: str) -> str:
     """Build the full mirror text, validating it before anyone writes it."""
     path = mirror_path(tool, agent)
@@ -359,9 +593,18 @@ def selected_agents(names: list[str], use_all: bool) -> list[str]:
 def cmd_check(agents: list[str], tools: list[str], use_all: bool) -> int:
     checked = selected_agents(agents, use_all)
     source_cache = {a: load_source(a)[:2] for a in checked}
+    models = host_model_tokens()
     drifted = 0
+    failed = 0
     for agent in checked:
         body, desc = source_cache[agent]
+        for scope, tool, path in audit_targets(agent, tools):
+            hard, advisory = audit_file(tool, path, models)
+            for message in hard:
+                failed += 1
+                print(f"  audit    {agent} {scope}: {message}")
+            for message in advisory:
+                print(f"  review   {agent} {scope}: {message}")
         for tool in tools:
             path = mirror_path(tool, agent)
             if not path.exists():
@@ -376,7 +619,9 @@ def cmd_check(agents: list[str], tools: list[str], use_all: bool) -> int:
     if drifted:
         print(f"\n{drifted} mirror(s) drifted. Review, then run: "
               f"sync-agents.py apply <agent> [--tool claude|codex|both]")
-    return EXIT_DRIFT if drifted else EXIT_OK
+    if failed:
+        print(f"\n{audit_failure(failed)}")
+    return EXIT_DRIFT if drifted or failed else EXIT_OK
 
 
 def cmd_apply(agents: list[str], tools: list[str], use_all: bool, dry_run: bool) -> int:
@@ -386,7 +631,8 @@ def cmd_apply(agents: list[str], tools: list[str], use_all: bool, dry_run: bool)
         print("warning: --all rewrites every mirror; a difference means the "
               "mirror was hand-edited, so check the source before applying.")
     changed = 0
-    for agent in selected_agents(agents, use_all):
+    chosen = selected_agents(agents, use_all)
+    for agent in chosen:
         body, desc, _ = load_source(agent)
         for tool in tools:
             path = mirror_path(tool, agent)
@@ -409,6 +655,28 @@ def cmd_apply(agents: list[str], tools: list[str], use_all: bool, dry_run: bool)
             changed += 1
     suffix = " (dry run, nothing written)" if dry_run else ""
     print(f"\n{changed} mirror(s) updated{suffix}.")
+    if dry_run:
+        return EXIT_OK
+    # The audit is the second half of a sync, and it covers every named agent:
+    # an in-sync mirror can still carry a key that no render would write.
+    print("\naudit of the named agents:")
+    failed = audit_report(chosen, tools, host_model_tokens())
+    if failed:
+        print(f"\n{audit_failure(failed)}")
+        return EXIT_DRIFT
+    print("\nEvery named agent is clean: no foreign key and no model.")
+    return EXIT_OK
+
+
+def cmd_audit(tools: list[str]) -> int:
+    agents = source_agent_names()
+    if not agents:
+        raise AgentFormatError(f"{SOURCE_DIR}: no agent file to audit")
+    failed = audit_report(agents, tools, host_model_tokens())
+    if failed:
+        print(f"\n{audit_failure(failed)}")
+        return EXIT_DRIFT
+    print("\nEvery agent file carries only its own tool's keys and no model.")
     return EXIT_OK
 
 
@@ -459,6 +727,8 @@ def build_parser() -> argparse.ArgumentParser:
                            help="print the diff without writing")
     apply_cmd.add_argument("agents", nargs="*", help="agent names")
 
+    sub.add_parser("audit", parents=[common],
+                   help="report another tool's keys, a model ID, or a leak")
     sub.add_parser("list", parents=[common],
                    help="show the mirror state of every agent")
     return parser
@@ -472,6 +742,8 @@ def main(argv: list[str]) -> int:
             return cmd_check(args.agents, tools, args.all or not args.agents)
         if args.command == "apply":
             return cmd_apply(args.agents, tools, args.all, args.dry_run)
+        if args.command == "audit":
+            return cmd_audit(tools)
         return cmd_list(tools)
     except AgentFormatError as exc:
         print(f"error: {exc}", file=sys.stderr)

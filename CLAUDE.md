@@ -56,9 +56,27 @@ bash setup.sh sync apply <agent>              # copy body + description
 bash setup.sh sync list                       # per-agent mirror state
 ```
 
-It copies only the body and the `description`; `mode`/`model`/`permission`
-stay as each format needs them, and it never creates a mirror file or renames
-one. `build`, `plan`, and `design` are opencode-only, so they have no mirror by design.
+It copies only the body and the `description`; `mode` and `permission` stay as
+each format needs them, and it never creates a mirror file or renames one.
+`build`, `plan`, and `design` are opencode-only, so they have no mirror by
+design. `ai` is a primary too, and it is mirrored: Claude Code and Codex ignore
+opencode's `mode: primary`, so they can still spawn it.
+
+The audit is the second half of a sync, and it is mandatory. `apply` runs it
+over every named agent after writing, `check` folds it into the report, and
+`audit` runs it alone:
+
+```bash
+bash setup.sh sync audit
+```
+
+It fails on two things a copy can carry: a frontmatter key that belongs to
+another tool's format — `mode` or `permission` in a Claude Code mirror — and a
+`model` key or a model ID that a host profile names. No agent file pins a model,
+in any tool: the host profile supplies it at render time. It also reports,
+without failing, a body phrase that names one tool's mechanism, such as the
+`task` tool or `spawn_agent`; a reader judges those, because `harness-engineer`
+names `opencode.jsonc` on purpose.
 
 The agent bodies are tool-neutral, so all three copies of an agent share one
 body. Only the frontmatter differs per tool: `description` is shared, plus
@@ -70,10 +88,10 @@ source instead of the mirror.
 Codex has no agent format matching the opencode/claude markdown, so `codex/` is a
 hand-adapted copy synced via setup.sh:
 
-- `codex/agents/*.toml` — one TOML per agent (`name`, `description`, `model`,
+- `codex/agents/*.toml` — one TOML per agent (`name`, `description`,
   `developer_instructions`). Use `bash setup.sh sync` to propagate an opencode
   agent's body and description; Codex reads only its own `.toml` agents, not
-  opencode `.md`.
+  opencode `.md`. No agent file in any tool carries a `model` key.
 - `codex/skills/` — the skills only Codex uses. Codex CLI has no custom
   slash-command format, so it carries the opencode *commands* `docs`, `design`,
   `hire`, `implement`, and `testarch` as skills (`<name>/SKILL.md` with

@@ -291,10 +291,11 @@ The folder tree and the full workflow are defined in the `project-design` skill.
 
 1. `ai` interviews the user and proposes a shortlist.
 2. The user approves in one click.
-3. `recruiter` writes `opencode/agents/<name>.md` (and the mirrored
-   `claude/` and `codex/` file).
-4. `ai` adds a row to the owning `AGENTS.md` dispatch table and mirrors the
-   hire to the other tools' agent directories.
+3. `recruiter` writes `opencode/agents/<name>.md` and the matching mirrored
+   `claude/agents/<name>.md` and `codex/agents/<name>.toml`. `setup.sh sync`
+   copies a body, it never creates a mirror file.
+4. `ai` adds a row to the owning `AGENTS.md` dispatch table and runs
+   `bash setup.sh sync apply <name> --tool both` to keep the mirrors true.
 5. The user adds the row here, to keep this roster current.
 6. When the hire joins a pool, update the access matrix here,
    `opencode/opencode.jsonc`'s `permission.task` blocks, and the inline

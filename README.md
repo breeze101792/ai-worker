@@ -3,8 +3,8 @@
 > One source of truth for the agent setup shared by opencode, Claude Code, and
 > Codex. Agent definitions, commands, skills, and rules live here and are
 > symlinked into each tool's home. Each tool's config file is rendered from a
-> shared general part plus a per-host model provider profile, so no config file
-> carries a model.
+> shared general part plus a per-host model provider profile, so no general
+> config file carries a model; only the rendered copy does.
 
 ## The three tools
 
@@ -32,8 +32,10 @@ Skills are the exception. `skills/<group>/<skill>/SKILL.md` at the repo root is
 the single copy, and `setup.sh link` symlinks every skill flat into all three
 tools' skill directories. The group folder is a repo-side grouping only — no
 tool sees it. A tool's own `skills/` directory holds only skills no other tool
-can use: Codex has five, because it has no slash commands and carries each
-command as a skill.
+can use: Codex has five, because it has no slash commands and five of the seven
+commands need a Codex wrapper (`design`, `docs`, `hire`, `implement`,
+`testarch`). `/review` and `/webapp` need none: they load the shared
+`review-feature` and `webapp-design` skills directly.
 
 `hosts/<host>.jsonc` sits outside those directories and holds the per-machine
 model provider; see [Host profiles](#host-profiles).
@@ -48,14 +50,16 @@ then re-link and restart the tool.
 - **opencode** is the richest format and the source of truth for agent design.
   Its agents use YAML frontmatter with `mode`, `permission`, and a markdown body
   that becomes the prompt. It has real primary agents, so the department-head
-  primaries (`build`, `plan`, `design`, `ai`) exist only here.
-- **Claude Code** agents are markdown with `description`, `mode`, and a `tools`
+  primaries (`build`, `plan`, `design`) exist only here. `ai` is the fourth
+  primary and the one that is also mirrored, so the other tools can spawn it.
+- **Claude Code** agents are markdown with `name`, `description`, and a `tools`
   list. It has no department-head primaries, so the main agent acts as the
   department head for every department. Agents carry no `model` key; they use
   the session's model.
 - **Codex** agents are TOML, one file per agent (`name`, `description`,
-  `developer_instructions`). Codex has no custom slash commands, so commands are
-  converted to skills. Agents carry no `model` key; they inherit Codex's model.
+  `developer_instructions`). Codex has no custom slash commands, so five of the
+  seven commands are converted to skills. Agents carry no `model` key; they
+  inherit Codex's model.
 
 An agent carries a **model profile**, not a named model. The profile states what
 the role needs, so one org definition works across tools whose models differ.
@@ -200,7 +204,23 @@ bash setup.sh link --group core,web --host nixlab
 
 # pull the host profile's ollama models, then link
 bash setup.sh all --host nixlab
+
+# check the Claude Code and Codex mirrors against the opencode source
+bash setup.sh sync
+
+# copy an opencode agent's body and description into its mirrors
+bash setup.sh sync apply <agent> --tool both
+bash setup.sh sync list
+
+# the audit is the second half of a sync, not an optional extra
+bash setup.sh sync audit
 ```
+
+`sync audit` is mandatory after every `apply` (`apply` audits every named agent
+for you). It fails on the two mistakes a copy can carry: a frontmatter key that
+belongs to another tool's format — `mode` or `permission` in a Claude Code
+mirror — and a `model` key or a model ID. No agent file pins a model; the host
+profile supplies it.
 
 `HOST_PROFILE=nixlab` replaces `--host nixlab` on every command. A render with
 no host over a machine that already has a host profile installed is refused
@@ -239,8 +259,8 @@ only settings that are the same everywhere.
 ```
 
 Each section holds that tool's own config keys verbatim. `hosts/nixlab.jsonc`
-is the working example; copy it and edit the endpoints for a new machine, then
-`bash setup.sh render --host <new>`.
+and `hosts/ollama.jsonc` are the working examples; copy one and edit the
+endpoints for a new machine, then `bash setup.sh render --host <new>`.
 
 `scripts/render-configs.py` composes and installs:
 
@@ -270,9 +290,14 @@ The files installed into each tool are what agents read at runtime.
 
 1. Edit the roster in `Teams.md` if the change affects who is hired.
 2. Edit the file in the repo — for agents, start with `opencode/agents/*.md`.
-3. Mirror the change to `claude/agents/` and `codex/agents/` in their formats.
-4. Update the dispatch tables in each tool's rules file.
-5. Run `bash setup.sh link --host <host>` and restart the affected tools.
+3. Propagate the body and description to the mirrors:
+   `bash setup.sh sync apply <agent> --tool both`. Add `--dry-run` first and
+   read the diff; a body difference means someone edited a mirror by hand.
+4. Audit the mirrors — mandatory, and `apply` runs it for you:
+   `bash setup.sh sync audit` fails on another tool's frontmatter key
+   (`mode`, `permission`, `model`) or a model ID from a host profile.
+5. Update the dispatch tables in each tool's rules file.
+6. Run `bash setup.sh link --host <host>` and restart the affected tools.
 
 `CLAUDE.md` (repo root) has the detailed sync rules per tool.
 
