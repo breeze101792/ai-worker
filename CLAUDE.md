@@ -11,9 +11,13 @@ model provider, composed by `setup.sh render`.
 
 | Tool | Repo source | Installed to |
 | --- | --- | --- |
-| Claude Code | `claude/agents`, `claude/commands`, `claude/skills`, `claude/CLAUDE.md`, `claude/settings.json` + `hosts/<host>.jsonc` | `~/.claude/...` |
-| opencode | `opencode/agents`, `opencode/commands`, `opencode/skills`, `opencode/AGENTS.md`, `opencode/opencode.jsonc` + `hosts/<host>.jsonc` | `~/.config/opencode/...` |
-| Codex | `codex/agents` (TOML, converted from opencode), `codex/skills` (incl. commands converted to skills), `codex/AGENTS.md`, `codex/config.toml` + `hosts/<host>.jsonc` | `~/.codex/agents`, `~/.agents/skills`, `~/.codex/AGENTS.md`, `~/.codex/config.toml` |
+| Claude Code | `claude/agents`, `claude/commands`, `claude/CLAUDE.md`, `claude/settings.json` + `hosts/<host>.jsonc` | `~/.claude/...` |
+| opencode | `opencode/agents`, `opencode/commands`, `opencode/AGENTS.md`, `opencode/opencode.jsonc` + `hosts/<host>.jsonc` | `~/.config/opencode/...` |
+| Codex | `codex/agents` (TOML, converted from opencode), `codex/skills` (commands converted to skills), `codex/AGENTS.md`, `codex/config.toml` + `hosts/<host>.jsonc` | `~/.codex/agents`, `~/.agents/skills`, `~/.codex/AGENTS.md`, `~/.codex/config.toml` |
+
+Skills live once, under `skills/<group>/`, and every tool links the same skills
+flat into its own skill directory. Only Codex adds its own, under
+`codex/skills/`, because it has no slash commands.
 
 ### Sync command
 
@@ -30,8 +34,9 @@ with neither the configs render with no provider and no model. Add `--dry-run`
 to preview and `--check` (on `render`) to report drift. `setup.sh all --host
 <host>` also pulls that host profile's ollama models before linking.
 
-Skills and commands are split into groups: `core` holds the shared skills and
-every command except `/webapp`, and `web` holds `webapp-design` and `/webapp`.
+Skills and commands are split into groups: `core` holds the skills that work
+anywhere and every command except `/webapp`, `web` holds `webapp-design` and
+`/webapp`, and `nas` holds the skills that call a service running on the NAS.
 Select groups at link time with `--group core,web` or `--group=web`, or set
 `SKILL_GROUP=web`; the default is `all`. A command and the skill it loads stay in
 the same group, so deselecting one drops both. Run `bash setup.sh list-groups`
@@ -69,14 +74,13 @@ hand-adapted copy synced via setup.sh:
   `developer_instructions`). Use `bash setup.sh sync` to propagate an opencode
   agent's body and description; Codex reads only its own `.toml` agents, not
   opencode `.md`.
-- `codex/skills/` — Codex skills, format-compatible with opencode
-  (`<name>/SKILL.md` with `name`+`description`). It holds the opencode skills
-  (`staffing`, `private-search`, `project-design`, `review-feature`,
-  `webapp-design`) and the opencode *commands* converted to skills (`docs`,
-  `design`, `hire`, `implement`, `testarch`) — Codex CLI has no custom
-  slash-command format, so skills are its equivalent and appear in the `/`
-  menu. Install target is `~/.agents/skills`, Codex's USER skill dir (symlinks
-  followed).
+- `codex/skills/` — the skills only Codex uses. Codex CLI has no custom
+  slash-command format, so it carries the opencode *commands* `docs`, `design`,
+  `hire`, `implement`, and `testarch` as skills (`<name>/SKILL.md` with
+  `name`+`description`), and they appear in its `/` menu. The shared skills do
+  not live here: `skills/<group>/` holds them once and `setup.sh link` installs
+  each one flat into `~/.agents/skills`, Codex's USER skill dir (symlinks
+  followed), beside the per-tool entries.
 - `codex/AGENTS.md` — adapted from opencode: `task` tool → Codex `spawn_agent`,
   `explore`/`general` → built-in `explorer`; install to `~/.codex/AGENTS.md`.
 
@@ -84,9 +88,9 @@ Edit an agent, command, skill, or `CLAUDE.md`/`AGENTS.md` file in the repo sourc
 then re-run the link and **restart** the affected tool for changes to load —
 config is read once at startup.
 
-Keep the staffing skill in `claude/skills/staffing`, `opencode/skills/staffing`,
-and `codex/skills/staffing` in sync when hiring, since it defines the hire
-workflow for all three tools.
+The shared skills (`staffing`, `private-search`, `project-design`,
+`review-feature`, `webapp-design`) live only under `skills/<group>/`. They are
+tool-neutral, so one copy serves all three; edit it once and re-link.
 
 `SKILL-LIST.md` at the repo root indexes every skill and command in this repo,
 per tool. It is not a skill and is never loaded. Adding, renaming, or removing a

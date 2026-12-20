@@ -312,9 +312,10 @@ The full pipeline and the valid agent frontmatter are defined in the
 
 | Tool | Repo source | Installed to |
 | --- | --- | --- |
-| opencode | `opencode/agents`, `opencode/commands`, `opencode/skills`, `opencode/AGENTS.md`, `opencode/opencode.jsonc` + `hosts/<host>.jsonc` | `~/.config/opencode/...` |
-| Claude Code | `claude/agents`, `claude/commands`, `claude/skills`, `claude/CLAUDE.md`, `claude/settings.json` + `hosts/<host>.jsonc` | `~/.claude/...` |
+| opencode | `opencode/agents`, `opencode/commands`, `opencode/AGENTS.md`, `opencode/opencode.jsonc` + `hosts/<host>.jsonc` | `~/.config/opencode/...` |
+| Claude Code | `claude/agents`, `claude/commands`, `claude/CLAUDE.md`, `claude/settings.json` + `hosts/<host>.jsonc` | `~/.claude/...` |
 | Codex | `codex/agents`, `codex/skills`, `codex/AGENTS.md`, `codex/config.toml` + `hosts/<host>.jsonc` | `~/.codex/agents`, `~/.agents/skills`, `~/.codex/AGENTS.md`, `~/.codex/config.toml` |
+| all three | `skills/<group>/` (shared skills, linked flat into each tool) | each tool's skill directory |
 
 Run `bash setup.sh link --host <host>` from this repo to sync all three, or
 `bash setup.sh link <tool> --host <host>` for one. Agent files are symlinked;

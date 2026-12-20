@@ -1,13 +1,13 @@
 ---
 name: staffing
-description: The AI department's hiring playbook. Use when interviewing the user about hiring agents, recruiting new team members, generating a new agent (Claude Code or opencode), or validating agent files. Load this skill before creating, editing, or reviewing any agent definition.
+description: The AI department's hiring playbook. Use when interviewing the user about hiring agents, recruiting new team members, generating a new agent (opencode, Claude Code, or Codex), or validating agent files. Load this skill before creating, editing, or reviewing any agent definition.
 ---
 
 # Staffing — The Agent Company
 
 This is the constitution of the user's agent team. It describes the org, how
 hiring works, and the exact, validated format every agent file must follow so
-the target tool (Claude Code or opencode) starts cleanly.
+each tool (opencode, Claude Code, Codex) starts cleanly.
 
 ## Org structure
 
@@ -51,13 +51,15 @@ in analysis mode only; `ai` draws Research and AI. `hardware-engineer` is the
 Hardware pool, and it is analysis-class: it reads and reviews hardware and
 writes `docs/hardware/`, never source.
 
-Each agent file carries its own mode and permissions. No agent file carries a
+Each agent file carries its own mode and permissions in the form its tool uses.
+The department-head primaries exist only in opencode; Claude Code and Codex have
+no such agents, so their main agent plays every head. No agent file carries a
 `model` key; every agent runs the session model. The dispatch tables in each
 tool's rules file list who to call. The user's own work is embedded systems and
 Python, with personal stock and investment analysis also in scope via
 `financial-researcher`; web apps are delegated to `web-engineer` end to end.
 
-The agent files show what is actually installed in this tool — list the agents
+The agent files show what is actually installed in each tool — list the agents
 directories (glob) before hiring so you never duplicate a role or a name. The
 `Subagents` table in AGENTS.md is not a second roster; it is the dispatch roster
 the main agent reads to decide who to call. Keep it in sync after every hire.
@@ -66,10 +68,12 @@ the main agent reads to decide who to call. Keep it in sync after every hire.
 
 | Target tool | Scope | Path |
 |-------------|-------|------|
-| Claude Code | Global team (this org repo) | `claude/agents/<name>.md` |
-| Claude Code | Project team | `<project>/.claude/agents/<name>.md` |
 | opencode | Global team (this org repo) | `opencode/agents/<name>.md` |
 | opencode | Project team | `<project>/.opencode/agent/<name>.md` |
+| Claude Code | Global team (this org repo) | `claude/agents/<name>.md` |
+| Claude Code | Project team | `<project>/.claude/agents/<name>.md` |
+| Codex | Global team (this org repo) | `codex/agents/<name>.toml` |
+| Codex | Project team | `<project>/.codex/agents/<name>.toml` |
 
 Decision rule: when the user is working inside a project (a git repo that is
 not this org repo) and wants a role scoped to that project, hire into the
@@ -80,7 +84,9 @@ org repo's directory.
 
 The org repo can be found by locating `opencode/agents/tester.md` (glob for
 it) or by its git remote. Do not hardcode a path; the same repo is reachable
-through more than one mount point.
+through more than one mount point. Codex reads its agents from
+`~/.codex/agents/` and `codex/agents/` holds the repo copies; the link installs
+them there.
 
 ## Valid Claude Code agent file
 
@@ -132,12 +138,38 @@ pure readers. Do NOT put a `prompt` key — the body is the prompt. Do NOT put a
 `model` key either: no agent file pins a model, so every agent runs the session
 model.
 
+## Valid Codex agent file
+
+A Codex custom agent `<name>.toml` is a TOML file, one agent per file:
+
+```toml
+name = "name"
+description = "What the agent does and when to use it. One to two sentences."
+developer_instructions = """
+You are <name>. Write the full role definition here: job, boundaries, workflow,
+guardrails.
+"""
+```
+
+Fields (Codex schema):
+
+- `name` — required. The agent name Codex uses when spawning it. Match the
+  filename.
+- `description` — required. One to two sentences, front-load the trigger
+  keywords.
+- `developer_instructions` — required. The body of the role definition.
+- `model`, `model_reasoning_effort`, `sandbox_mode`, `mcp_servers.<id>` — optional
+  keys. Omit `model`: no agent file pins a model, so the session model runs the
+  agent, and the profile stays a note in `Models.md`.
+- No `mode`, `permission`, or `prompt` key — those are opencode concepts.
+  `developer_instructions` IS the instructions.
+
 ## Hire workflow (the recruiting pipeline)
 
 A hire is not one file. It is a source agent file, two mirrors, three roster
-rows, a matrix entry, and every dispatch list that names the role. Miss one and
-the hire is either invisible or dispatchable when it should not be. Do all of it
-in one pass.
+rows, a matrix entry, a profile row, and every dispatch list that names the
+role. Miss one and the hire is either invisible or dispatchable when it should
+not be. Do all of it in one pass.
 
 1. **Interview.** `ai` talks to the user: what are they building, what is
    stuck, which team member is missing. Ground it in the current project
@@ -178,8 +210,9 @@ in one pass.
    `build` needs no edit: `"*": "allow"` covers a new agent. `plan` grants
    analysis agents (reviewers, designers, hardware) by omission, so never add
    one there. The grant and its enforcement must not drift apart.
-8. **Leave the model alone.** The hire carries no `model` key. Every agent runs
-   the session model, so there is no profile to choose and nothing to record.
+8. **Record the profile.** Add the hire's name to the `Agents` cell of its
+   profile row in `Models.md`: `deep`, `fast`, `vision`, or `inherit`. The agent
+   file itself carries no `model` key.
 9. **Name the hire in every dispatch list.** A hire no dispatcher names is
    never called. Check each of these:
    - `opencode/agents/build.md` — the dispatch target list, and the review step.
@@ -187,11 +220,11 @@ in one pass.
      list in the `description` and in the body, when that head may dispatch the
      role.
    - `README.md` — the department table and the `plan` consultation sentence.
-   - The org tree in this skill, all three copies.
-   - `opencode/skills/project-design/SKILL.md` and its Claude and Codex copies.
+   - The org tree in this skill.
+   - `skills/core/project-design/SKILL.md`.
    - Any command or skill that routes work to the role: `review`,
      `implement`, `webapp`, `webapp-design`, `design`, `docs`, `testarch`,
-     `review-feature`, in opencode, Claude, and Codex form.
+     `review-feature`, in opencode, Claude Code, and Codex form.
    - The dispatcher an `opencode/commands/*.md` pins in its frontmatter. A
      command pinned to an agent that cannot dispatch the hire makes the routing
      rule dead text.
@@ -211,12 +244,13 @@ in one pass.
 | `codex/agents/<name>.toml` | Mirror with `developer_instructions` |
 | `opencode/AGENTS.md`, `claude/CLAUDE.md`, `codex/AGENTS.md` | One roster row in the owning department table |
 | `Teams.md` | Org tree, pool table, roster table, permission table |
+| `Models.md` | The profile row's `Agents` cell |
 | `opencode/opencode.jsonc` | `permission.task` deny entries |
 | `opencode/agents/ai.md` | The same deny entries, inline |
 | `opencode/agents/build.md`, `plan.md`, `design.md` | Dispatch target lists |
 | `README.md` | Department table, `plan` consultation sentence |
-| `opencode/skills/staffing/SKILL.md` and both copies | The org tree in this skill |
-| `opencode/skills/project-design/SKILL.md` and both copies | `design` dispatch list |
+| `skills/core/staffing/SKILL.md` | The org tree in this skill |
+| `skills/core/project-design/SKILL.md` | The design dispatch list |
 | `opencode/commands/*`, `claude/commands/*`, `codex/skills/*` | Any command or skill that routes work to the role |
 
 ## Discover the existing team
@@ -225,9 +259,10 @@ The source of truth for who is already hired is the filesystem. Before
 proposing or writing:
 
 - Glob for agent files: `**/.claude/agents/**/*.md`, `claude/agents/*.md`,
-  `**/.opencode/agent/**/*.md`, `**/.opencode/agents/**/*.md`, and the org
-  repo's `opencode/agents/*.md`.
-- Read the `description` and `mode` of the members you find (e.g.
+  `**/.opencode/agent/**/*.md`, `**/.opencode/agents/**/*.md`,
+  `**/.codex/agents/**/*.toml`, `codex/agents/*.toml`, and the org repo's
+  `opencode/agents/*.md`.
+- Read the `name`, `description`, and `mode` of the members you find (e.g.
   `tester`, `ai`, `recruiter` already exist — never rehire them).
 
 Hires awaiting a restart exist only as files too — there is no separate state.
@@ -250,8 +285,11 @@ Hires awaiting a restart exist only as files too — there is no separate state.
   comma-separated list.
 - opencode: `mode` in `primary|subagent|all`; no `model` key; `description`
   present; `prompt` never a frontmatter key.
-- Both: filename = agent name (hyphen-separated); YAML parses (no unquoted
-  `#`/`:`, consistent indentation, quotes on values with special chars).
+- Codex: `name`, `description`, and `developer_instructions` all present; no
+  `mode`, `permission`, or `prompt` key; `tomllib` parses the file.
+- All three: filename = agent name (hyphen-separated) for the markdown formats;
+  YAML parses (no unquoted `#`/`:`, consistent indentation, quotes on values with
+  special chars).
 - Subagents run with the task tool by the main agent — keep their scope: one
   staff role, do one job per member.
 - Never add personal debate; the user said plain English only.

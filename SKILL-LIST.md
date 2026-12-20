@@ -1,8 +1,13 @@
 # Skills and commands
 
-Index of the skill and command files in this repo. The tool directories are the
-source of truth; this file only indexes them. Update it when a skill or command
-is added, renamed, or removed.
+Index of the skill and command files in this repo. The repo is the source of
+truth; this file only indexes it. Update it when a skill or command is added,
+renamed, or removed.
+
+Shared skills live once, under `skills/<group>/<skill>/`, and `setup.sh link`
+installs every one of them flat into all three tools. The group folder is
+repo-side only. `codex/skills/` holds only the skills Codex alone uses: the
+commands converted to skills, listed below.
 
 `bash setup.sh link --group <name>` selects the groups in the `Group` column at
 link time; the default is `all`.
@@ -15,7 +20,7 @@ link time; the default is `all`.
 | `project-design` | core | Design docs playbook — the `docs/` tree written before implementation when a change crosses a boundary. | yes | yes | yes |
 | `review-feature` | core | Review a branch or commit against its own intent: spec, test plan, per-requirement verdict. | yes | yes | yes |
 | `staffing` | core | Hiring playbook — agent file format, validation, and file locations. | yes | yes | yes |
-| `private-search` | core | Web search through the user's private SearXNG instance. | yes | yes | yes |
+| `private-search` | nas | Web search through the user's private SearXNG instance on the NAS. | yes | yes | yes |
 
 ## Commands
 

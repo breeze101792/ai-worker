@@ -25,17 +25,25 @@ What each directory contains:
 |----------|-------------|-------|---------|
 | `agents/*.md` | `agents/*.md` | `agents/*.toml` | Agent definitions |
 | `commands/*.md` | `commands/*.md` | `skills/*/SKILL.md` | Slash commands (Codex uses skills) |
-| `skills/` | `skills/` | `skills/` | Skills |
 | `AGENTS.md` | `CLAUDE.md` | `AGENTS.md` | Tool-wide rules and dispatch roster |
 | `opencode.jsonc` | `settings.json` | `config.toml` | General tool configuration (no provider, no model) |
+
+Skills are the exception. `skills/<group>/<skill>/SKILL.md` at the repo root is
+the single copy, and `setup.sh link` symlinks every skill flat into all three
+tools' skill directories. The group folder is a repo-side grouping only — no
+tool sees it. A tool's own `skills/` directory holds only skills no other tool
+can use: Codex has five, because it has no slash commands and carries each
+command as a skill.
 
 `hosts/<host>.jsonc` sits outside those directories and holds the per-machine
 model provider; see [Host profiles](#host-profiles).
 
 ## How the tools differ
 
-The three tools do not share a file format, so each tool's files are hand-adapted
-copies of the same content. Edit the source, then re-link and restart the tool.
+The three tools do not share a file format, so each tool's agent and command
+files are hand-adapted copies of the same content. Skills are the exception:
+one copy under `skills/<group>/`, linked flat into all three. Edit the source,
+then re-link and restart the tool.
 
 - **opencode** is the richest format and the source of truth for agent design.
   Its agents use YAML frontmatter with `mode`, `permission`, and a markdown body
@@ -195,9 +203,11 @@ no host over a machine that already has a host profile installed is refused
 (exit 2): a forgotten `--host` must not strip the provider out of a working
 setup. Pass `--host none` to downgrade on purpose.
 
-Skills and commands are grouped. `core` holds the shared skills and every
-command except `/webapp`; `web` holds `webapp-design` and `/webapp`. The default
-is `all`. Run `bash setup.sh list-groups` for the members.
+Skills and commands are grouped. The group is a directory under `skills/`:
+`core` holds the skills that work anywhere and every command except `/webapp`,
+`web` holds `webapp-design` and `/webapp`, and `nas` holds the skills that call
+a service running on the NAS. The default is `all`. Run
+`bash setup.sh list-groups` for the members.
 
 `setup.sh link` is safe to re-run. It replaces a stale symlink, backs up a real
 file to `<path>.bak` the first time, and re-renders the three config files. A

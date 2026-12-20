@@ -270,11 +270,17 @@ The tree shape never changes. Only the leaves change. `/design` takes a
 
 ## Who writes it
 
-Codex has no `plan` or `design` primary, so the main agent plays both stages.
-Plan mode is the read-only stage: it writes nothing. Outside plan mode the main
-agent plays the design stage: it authors and assembles the docs under `docs/`,
-and its design agents supply the deep sections. It consults them, then writes
-the final text itself:
+Two stages produce these docs, and which agent plays them depends on the tool.
+
+- **opencode** has a primary for each stage: `plan` settles the decision and
+  writes nothing; `design` authors and assembles the docs.
+- **Claude Code and Codex** have no `plan` or `design` primary, so the main agent
+  plays both. Plan mode is the read-only stage and writes nothing; outside plan
+  mode the main agent plays the design stage and authors and assembles the docs.
+
+In every tool the design stage writes `docs/**` only, never source and never a
+project-root file. It consults the design specialists for the deep sections,
+then writes the final text itself:
 
 - `product-designer` — requirements, scope, and flows (`requirements/`).
 - `architect` — `architecture/`, `contracts/`, `reference/`, and the data model.
@@ -284,24 +290,32 @@ the final text itself:
 - `financial-researcher` — the `research/` folder for financial research.
 - `challenger` — attack the finished draft before it is called done.
 
-The main agent never offloads the writing to a subagent. It collects each
+On opencode, `design` can dispatch `product-designer`, `ui-designer`,
+`architect`, `challenger`, `researcher`, `financial-researcher`,
+`hardware-engineer`, `firmware-reviewer`, `code-reviewer`, `security-reviewer`,
+`explore`, and the generic `general` helper. It cannot dispatch `tester`,
+`toolchain-engineer`, `debugger`, any implementer, `harness-engineer`,
+`recruiter`, `ai`, or another primary.
+
+The design stage never offloads the writing to a subagent. It collects each
 specialist's findings and writes the `docs/` tree itself.
 
 ### Design-time versus after-implementation ownership
 
 Two required folders have no design-time specialist: `testing/` and
-`operations/`. The main agent drafts their design-time content itself; `tester`
-and `toolchain-engineer` own each folder from implementation on, under its
-standing charter:
+`operations/`. The design stage drafts their design-time content itself; `tester`
+and `toolchain-engineer` own each folder from implementation on, under their
+standing charters:
 
 | Folder | Design-time author | Owner after implementation |
 | --- | --- | --- |
-| `testing/` | main agent | `tester` |
-| `operations/` | main agent | `toolchain-engineer` |
+| `testing/` | design stage | `tester` |
+| `operations/` | design stage | `toolchain-engineer` |
 
-The design-time text for these folders is strategy-level, and the owner refines
-it immediately after implementation. `hardware/` is optional:
-`hardware-engineer` owns it at design time and after, and the main agent
+On opencode, `design` cannot dispatch `tester` or `toolchain-engineer`. The
+design-time text for these folders is strategy-level, and the owner refines it
+immediately after implementation. `hardware/` is optional:
+`hardware-engineer` owns it at design time and after, and the design stage
 consults it when the folder exists.
 
 ## Guardrails

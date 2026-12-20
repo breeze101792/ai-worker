@@ -34,6 +34,8 @@ TAG_MISSING="$(color_tag 2 "$SGR_ERROR" '[MISSING]')"
 #   type=dir:     symlink a directory (created in-repo if missing)
 #   type=entries: make the destination a real directory and symlink each entry
 #                 of the source directory into it, one link per entry
+#   type=tree:    like entries for a source with one grouping level: every
+#                 directory two levels down is linked into the destination
 #   type=render:NAME: render that tool's config and install it. The entry has
 #                 no source and no destination: the renderer owns the general
 #                 source, the host profile, and the target path.
@@ -57,14 +59,12 @@ TOOL_CLAUDE_AGENTS_DIR_SRC="$SCRIPT_DIR/claude/agents"
 TOOL_CLAUDE_AGENTS_DIR_DST="$HOME/.claude/agents"
 TOOL_CLAUDE_COMMANDS_DIR_SRC="$SCRIPT_DIR/claude/commands"
 TOOL_CLAUDE_COMMANDS_DIR_DST="$HOME/.claude/commands"
-TOOL_CLAUDE_SKILLS_DIR_SRC="$SCRIPT_DIR/claude/skills"
 TOOL_CLAUDE_SKILLS_DIR_DST="$HOME/.claude/skills"
 TOOL_OPENCODE_AGENTSMD_SRC="$SCRIPT_DIR/opencode/AGENTS.md"
 TOOL_OPENCODE_AGENTSMD_DST="$HOME/.config/opencode/AGENTS.md"
 TOOL_OPENCODE_AGENTS_SRC="$SCRIPT_DIR/opencode/agents"
 TOOL_OPENCODE_AGENTS_DST="$HOME/.config/opencode/agents"
-TOOL_OPENCODE_SKILLS_SRC="$SCRIPT_DIR/opencode/skills"
-TOOL_OPENCODE_SKILLS_DST="$HOME/.config/opencode/skills"
+TOOL_OPENCODE_SKILLS_DIR_DST="$HOME/.config/opencode/skills"
 TOOL_OPENCODE_COMMANDS_SRC="$SCRIPT_DIR/opencode/commands"
 TOOL_OPENCODE_COMMANDS_DST="$HOME/.config/opencode/commands"
 TOOL_OPENCODE_PLUGINS_SRC="$SCRIPT_DIR/opencode/plugins"
@@ -76,30 +76,41 @@ TOOL_CODEX_SKILLS_DIR_DST="$HOME/.agents/skills"
 TOOL_CODEX_AGENTSMD_SRC="$SCRIPT_DIR/codex/AGENTS.md"
 TOOL_CODEX_AGENTSMD_DST="$HOME/.codex/AGENTS.md"
 
-# Skill groups: name -> space-separated members. A member is a skill or command
+# Skills are shared: every tool links the same entries from here. A tool's own
+# skills directory may add skills that only that tool can use — Codex does,
+# because it has no slash commands and carries each command as a skill.
+SHARED_SKILLS_DIR="$SCRIPT_DIR/skills"
+
+# Skill groups. A group is a directory under skills/ that holds that group's
+# skills, plus the commands that belong with it. A member is a skill or command
 # basename; a command member omits its .md suffix. A command and the skill it
 # loads share a group, so --group drops them together.
-#   core  shared skills and every command except /webapp
+#   core  skills that work anywhere, and every command but /webapp
 #   web   webapp-design and its /webapp command
+#   nas   skills that call a service running on the NAS
 # `all` is the union of every group and is also the default.
-declare -A SKILL_GROUPS=(
-  [core]="staffing private-search project-design review-feature design docs hire implement review testarch"
-  [web]="webapp-design webapp"
+SKILL_GROUP_NAMES=(core web nas)
+declare -A SKILL_GROUP_COMMANDS=(
+  [core]="design docs hire implement review testarch"
+  [web]="webapp"
+  [nas]=""
 )
-SKILL_GROUPS_ALL="${SKILL_GROUPS[core]} ${SKILL_GROUPS[web]}"
+# group -> space-separated members. Filled by load_skill_groups.
+declare -A SKILL_GROUPS=()
+SKILL_GROUPS_ALL=""
 
 # Active skill selection. SELECT_ALL keeps the default behaviour: link every
 # entry. Otherwise SELECTED holds the member names to link.
 SELECT_ALL=true
 declare -A SELECTED=()
 
-# Where a group member may live. A command member exists as <name>.md here.
-SKILL_MEMBER_DIRS=(
-  "$SCRIPT_DIR/opencode/skills"
-  "$SCRIPT_DIR/opencode/commands"
-  "$SCRIPT_DIR/claude/skills"
-  "$SCRIPT_DIR/claude/commands"
-  "$SCRIPT_DIR/codex/skills"
+# Where a group member may live. Skills sit one grouping level down, so the
+# glob reaches skills/<group>/<skill>; a command member exists as <name>.md.
+SKILL_MEMBER_GLOBS=(
+  "$SHARED_SKILLS_DIR/*/*"
+  "$SCRIPT_DIR/opencode/commands/*.md"
+  "$SCRIPT_DIR/claude/commands/*.md"
+  "$SCRIPT_DIR/codex/skills/*"
 )
 
 usage() {
@@ -125,9 +136,11 @@ Commands:
                     TOOLS is a comma-separated list to link
                     (default: opencode). Available: claude, opencode, codex
                     Example: link claude
-                    Skills and commands are linked per entry: each gets its
-                    own symlink in a real directory, so you can keep a local
-                    skill beside the shared ones.
+                    Skills are linked per entry from the grouped tree in
+                    skills/<group>/<skill>/: every skill lands flat in each
+                    tool's skill directory, plus each skill a single tool owns.
+                    Each entry gets its own symlink in a real directory, so you
+                    can keep a local skill beside the shared ones.
                     Select skill groups with --group or SKILL_GROUP.
   list-groups       List skill groups with their member counts and members
   sync [ARGS]       Check or propagate opencode agent changes into the Claude
@@ -159,8 +172,9 @@ Options:
                     Ignored by list-groups, sync, and help.
   --group <names>   Link only the named skill groups, comma-separated.
                     --group=<names> is also accepted. Available groups:
-                      core  shared skills and every command but /webapp
+                      core  skills that work anywhere, every command but /webapp
                       web   webapp-design and its /webapp command
+                      nas   skills that call a service running on the NAS
                       all   every group (the default)
                     \`all\` cannot be combined with another group.
                     Ignored by pull, sync, and help.
@@ -211,19 +225,20 @@ resolve_tool() {
       echo "$TOOL_CLAUDE_CLAUDE_MD_SRC|$TOOL_CLAUDE_CLAUDE_MD_DST|file"
       echo "$TOOL_CLAUDE_AGENTS_DIR_SRC|$TOOL_CLAUDE_AGENTS_DIR_DST|dir"
       echo "$TOOL_CLAUDE_COMMANDS_DIR_SRC|$TOOL_CLAUDE_COMMANDS_DIR_DST|entries"
-      echo "$TOOL_CLAUDE_SKILLS_DIR_SRC|$TOOL_CLAUDE_SKILLS_DIR_DST|entries"
+      echo "$SHARED_SKILLS_DIR|$TOOL_CLAUDE_SKILLS_DIR_DST|tree"
       ;;
     opencode)
       echo "||${RENDER_ENTRY_PREFIX}opencode"
       echo "$TOOL_OPENCODE_AGENTSMD_SRC|$TOOL_OPENCODE_AGENTSMD_DST|file"
       echo "$TOOL_OPENCODE_AGENTS_SRC|$TOOL_OPENCODE_AGENTS_DST|dir"
-      echo "$TOOL_OPENCODE_SKILLS_SRC|$TOOL_OPENCODE_SKILLS_DST|entries"
+      echo "$SHARED_SKILLS_DIR|$TOOL_OPENCODE_SKILLS_DIR_DST|tree"
       echo "$TOOL_OPENCODE_COMMANDS_SRC|$TOOL_OPENCODE_COMMANDS_DST|entries"
       echo "$TOOL_OPENCODE_PLUGINS_SRC|$TOOL_OPENCODE_PLUGINS_DST|entries"
       ;;
     codex)
       echo "||${RENDER_ENTRY_PREFIX}codex"
       echo "$TOOL_CODEX_AGENTS_DIR_SRC|$TOOL_CODEX_AGENTS_DIR_DST|dir"
+      echo "$SHARED_SKILLS_DIR|$TOOL_CODEX_SKILLS_DIR_DST|tree"
       echo "$TOOL_CODEX_SKILLS_DIR_SRC|$TOOL_CODEX_SKILLS_DIR_DST|entries"
       echo "$TOOL_CODEX_AGENTSMD_SRC|$TOOL_CODEX_AGENTSMD_DST|file"
       ;;
@@ -382,29 +397,88 @@ entry_group_name() {
   printf '%s\n' "${1%.md}"
 }
 
-# Canonicalize the parent directory, then append the base name, so a target
-# that no longer exists still compares equal to its intended path.
+# Canonicalize a path even when part of it is gone: resolve the deepest existing
+# ancestor, then append the missing tail. A broken link and its intended target
+# then still compare equal, across the repo's mount points.
 canon_path() {
-  local p="$1" dir base
+  local p="$1" dir base resolved
   dir="$(dirname "$p")"
   base="$(basename "$p")"
-  if [[ -d "$dir" ]]; then
-    printf '%s/%s\n' "$(cd "$dir" && pwd -P)" "$base"
+  while [[ "$dir" != "/" && "$dir" != "." && ! -d "$dir" ]]; do
+    base="$(basename "$dir")/$base"
+    dir="$(dirname "$dir")"
+  done
+  if [[ -d "$dir" ]] && resolved="$( { cd "$dir" && pwd -P; } 2>/dev/null )"; then
+    if [[ "$resolved" == "/" ]]; then
+      printf '/%s\n' "$base"
+    else
+      printf '%s/%s\n' "$resolved" "$base"
+    fi
   else
     printf '%s\n' "$p"
   fi
 }
 
+# Raw target of a link, resolved against the link's own directory. A relative
+# target must not be read against the current directory.
+link_target() {
+  local link="$1" raw
+  raw="$(readlink "$link")"
+  if [[ "$raw" == /* ]]; then
+    printf '%s\n' "$raw"
+  else
+    printf '%s\n' "$(dirname "$link")/$raw"
+  fi
+}
+
+# Print the entries to link from a source directory. A flat source yields its
+# children; a tree source yields the directories one level below them, which is
+# a skill under its group directory. Hidden entries and directories that are not
+# a declared group are never linked.
+src_entries() {
+  local src="$1" depth="$2" group entry name
+  if [[ "$depth" -eq 1 ]]; then
+    for entry in "$src"/*; do
+      name="$(basename "$entry")"
+      [[ "$name" == .* ]] && continue
+      printf '%s\n' "$entry"
+    done
+    return 0
+  fi
+  for group in "$src"/*; do
+    [[ -d "$group" ]] || continue
+    group_exists "$(basename "$group")" || continue
+    for entry in "$group"/*; do
+      name="$(basename "$entry")"
+      [[ "$name" == .* ]] && continue
+      printf '%s\n' "$entry"
+    done
+  done
+}
+
 # Link every entry of a source directory into a real destination directory,
-# one symlink per entry. Args: <tool_name> <src> <dst> [--dry-run]
-# Honors the global SELECT_ALL / SELECTED skill selection.
+# one symlink per entry. Args: <tool_name> <src> <dst> <depth> [--dry-run]
+# depth 1 links the directory's children; depth 2 links its grandchildren, so a
+# grouped skill tree lands flat in the destination.
 link_entries() {
   local tool="$1"
   local src="$2"
   local dst="$3"
-  local dry_run="${4:-}"
-  local entry name target key replace_symlink=false src_canon own
+  local depth="${4:-1}"
+  local dry_run="${5:-}"
+  local entry name target key replace_symlink=false src_canon repo_canon own
+  local target_canon in_src same_repo
+  local -A src_keys=()
   src_canon="$(canon_path "$src")"
+  repo_canon="$(canon_path "$SCRIPT_DIR")"
+
+  # Names the source offers. Cleanup uses this so a dry run does not report a
+  # link it has just predicted as stale: the target is still broken until the
+  # real run replaces it.
+  while IFS= read -r entry; do
+    [[ -e "$entry" || -L "$entry" ]] || continue
+    src_keys["$(basename "$entry")"]=1
+  done < <(src_entries "$src" "$depth")
 
   if [[ -L "$dst" ]]; then
     replace_symlink=true
@@ -429,7 +503,7 @@ link_entries() {
     fi
   fi
 
-  for entry in "$src"/*; do
+  while IFS= read -r entry; do
     [[ -e "$entry" || -L "$entry" ]] || continue
     name="$(basename "$entry")"
     key="$(entry_group_name "$name")"
@@ -441,17 +515,19 @@ link_entries() {
     fi
 
     if [[ -L "$target" ]] && \
-       [[ "$(canon_path "$(readlink "$target")")" == "$(canon_path "$entry")" ]]; then
+       [[ "$(canon_path "$(link_target "$target")")" == "$(canon_path "$entry")" ]]; then
       info "Already linked ($tool): $target -> $entry"
       continue
     fi
 
-    # A symlink whose canonical target lies under the source directory is one
-    # of ours, even when it is broken or was created through another path form.
+    # A symlink that points into this repo is one of ours, even when it was
+    # created through another path form or a previous layout left it broken, so
+    # it is replaced in place instead of backed up.
     own=false
     if [[ -L "$target" ]]; then
-      case "$(canon_path "$(readlink "$target")")" in
+      case "$(canon_path "$(link_target "$target")")" in
         "$src_canon"/*) own=true ;;
+        "$repo_canon"/*) own=true ;;
       esac
     fi
 
@@ -472,23 +548,27 @@ link_entries() {
       ln -sfn "$entry" "$target"
       info "Linked ($tool): $target -> $entry"
     fi
-  done
+  done < <(src_entries "$src" "$depth")
 
   if $replace_symlink && [[ "$dry_run" == "--dry-run" ]]; then
     return 0
   fi
 
   # Remove our links whose entry is no longer selected, or whose target was
-  # deleted or renamed upstream. Foreign links and real files are never touched.
+  # deleted or renamed upstream. Foreign links and real files are never touched:
+  # a link counts as ours only when it points into this repo.
   for target in "$dst"/*; do
     [[ -L "$target" ]] || continue
-    case "$(canon_path "$(readlink "$target")")" in
-      "$src_canon"/*) ;;
-      *) continue ;;
-    esac
     name="$(basename "$target")"
     key="$(entry_group_name "$name")"
-    if ! $SELECT_ALL && [[ -z "${SELECTED[$key]:-}" ]]; then
+    target_canon="$(canon_path "$(link_target "$target")")"
+    in_src=false
+    same_repo=false
+    case "$target_canon" in
+      "$src_canon"/*) in_src=true; same_repo=true ;;
+      "$repo_canon"/*) same_repo=true ;;
+    esac
+    if $in_src && ! $SELECT_ALL && [[ -z "${SELECTED[$key]:-}" ]]; then
       warn "Removing link not in selected group: $target"
       if [[ "$dry_run" == "--dry-run" ]]; then
         info "Would remove: $target"
@@ -497,6 +577,13 @@ link_entries() {
       fi
       continue
     fi
+    $same_repo || continue
+    # A shared skill name is owned by the shared-skills pass; this pass (a tool's
+    # own skills, or a command directory) must not report or remove it.
+    if compgen -G "$SHARED_SKILLS_DIR/*/$name" >/dev/null; then
+      continue
+    fi
+    [[ -n "${src_keys[$name]:-}" ]] && continue
     [[ -e "$target" ]] && continue
     warn "Removing stale link (target gone): $target"
     if [[ "$dry_run" == "--dry-run" ]]; then
@@ -516,21 +603,24 @@ link_one() {
   local dst="$3"
   local type="$4"
   local dry_run="${5:-}"
+  local depth=1
 
   if [[ "$type" == "$RENDER_ENTRY_PREFIX"* ]]; then
     render_one "${type#"$RENDER_ENTRY_PREFIX"}" "$dry_run"
     return $?
   fi
 
-  if [[ "$type" == "entries" ]]; then
+  if [[ "$type" == "entries" || "$type" == "tree" ]]; then
     if [[ ! -e "$src" && ! -L "$src" ]]; then
-      if [[ "$dry_run" == "--dry-run" ]]; then
-        info "Would create source dir: $src"
-        return 0
-      fi
-      mkdir -p "$src"
+      # A missing source would empty the destination on the cleanup pass, so
+      # refuse and stop the tool instead of creating an empty source directory.
+      # Codex links this destination from two sources, so a partial run must not
+      # reach its second cleanup pass.
+      err "Source not found for $tool: $src"
+      return 2
     fi
-    link_entries "$tool" "$src" "$dst" "$dry_run"
+    [[ "$type" == "tree" ]] && depth=2
+    link_entries "$tool" "$src" "$dst" "$depth" "$dry_run"
     return 0
   fi
 
@@ -546,10 +636,11 @@ link_one() {
     fi
   elif [[ ! -e "$src" && ! -L "$src" ]]; then
     err "Source not found for $tool: $src"
-    return 1
+    return 2
   fi
 
-  if [[ -L "$dst" && "$(readlink "$dst")" == "$src" ]]; then
+  if [[ -L "$dst" && \
+        "$(canon_path "$(link_target "$dst")")" == "$(canon_path "$src")" ]]; then
     info "Already linked ($tool): $dst -> $src"
     return 0
   fi
@@ -593,6 +684,14 @@ link_tool() {
     return 1
   fi
 
+  # Codex is the only tool with skills of its own: a name it shares with the
+  # shared directory would link twice into the same destination entry, and a
+  # name in no group would be dropped by every --group run.
+  if [[ "$tool" == "codex" ]]; then
+    check_skill_collisions "$SHARED_SKILLS_DIR" "$TOOL_CODEX_SKILLS_DIR_SRC" || return 1
+    check_group_coverage "$TOOL_CODEX_SKILLS_DIR_SRC" || return 1
+  fi
+
   while IFS= read -r pair; do
     [[ -z "$pair" ]] && continue
     local src dst type
@@ -624,18 +723,92 @@ parse_tools() {
 
 # True if a member name exists in any skill or command source directory.
 member_exists() {
-  local name="$1" dir entry base
-  for dir in "${SKILL_MEMBER_DIRS[@]}"; do
-    [[ -d "$dir" ]] || continue
-    for entry in "$dir"/*; do
+  local name="$1" glob entry base
+  for glob in "${SKILL_MEMBER_GLOBS[@]}"; do
+    while IFS= read -r entry; do
       [[ -e "$entry" || -L "$entry" ]] || continue
       base="$(basename "$entry")"
       if [[ "$base" == "$name" || "$base" == "$name.md" ]]; then
         return 0
       fi
-    done
+    done < <(compgen -G "$glob" || true)
   done
   return 1
+}
+
+# True if the name is a declared skill group.
+group_exists() {
+  local name="$1" group
+  for group in "${SKILL_GROUP_NAMES[@]}"; do
+    [[ "$group" == "$name" ]] && return 0
+  done
+  return 1
+}
+
+# Build SKILL_GROUPS from the tree: a group's skills are the directories under
+# skills/<group>; its commands are the ones listed in SKILL_GROUP_COMMANDS. A
+# missing group directory is an empty group. A member name may belong to one
+# group only, because group selection keys on the bare name.
+load_skill_groups() {
+  local group entry members name
+  local -A seen=()
+  SKILL_GROUPS=()
+  SKILL_GROUPS_ALL=""
+  for group in "${SKILL_GROUP_NAMES[@]}"; do
+    members=""
+    for entry in "$SHARED_SKILLS_DIR/$group"/*; do
+      [[ -e "$entry" || -L "$entry" ]] || continue
+      name="$(basename "$entry")"
+      [[ "$name" == .* ]] && continue
+      members+="$name "
+    done
+    members+="${SKILL_GROUP_COMMANDS[$group]:-}"
+    SKILL_GROUPS[$group]="${members% }"
+    SKILL_GROUPS_ALL+="${SKILL_GROUPS[$group]} "
+    for name in ${SKILL_GROUPS[$group]}; do
+      if [[ -n "${seen[$name]:-}" ]]; then
+        err "Duplicate group member: $name"
+        return 1
+      fi
+      seen[$name]=1
+    done
+  done
+  SKILL_GROUPS_ALL="${SKILL_GROUPS_ALL% }"
+}
+
+# Fail when a tool-specific skill belongs to no group: every --group run would
+# drop it with no way to keep it.
+check_group_coverage() {
+  local src="$1" entry name member found
+  [[ -d "$src" ]] || return 0
+  for entry in "$src"/*; do
+    [[ -e "$entry" || -L "$entry" ]] || continue
+    name="$(basename "$entry")"
+    found=false
+    for member in $SKILL_GROUPS_ALL; do
+      [[ "$member" == "$name" ]] && found=true
+    done
+    if ! $found; then
+      err "Skill $name is in no group; name it in SKILL_GROUP_COMMANDS"
+      return 1
+    fi
+  done
+}
+
+# Fail when a tool-specific skill has the same name as a shared skill. Both would
+# link to the same destination entry, and the second link would back the first
+# up to <entry>.bak.
+check_skill_collisions() {
+  local shared="$1" own="$2" entry name
+  [[ -d "$shared" && -d "$own" ]] || return 0
+  for entry in "$own"/*; do
+    [[ -e "$entry" || -L "$entry" ]] || continue
+    name="$(basename "$entry")"
+    if compgen -G "$shared/*/$name" >/dev/null; then
+      err "Skill name collision: $name is in both $shared and $own"
+      return 1
+    fi
+  done
 }
 
 # Resolve a comma-separated group spec into SELECT_ALL / SELECTED.
@@ -682,8 +855,8 @@ parse_skill_groups() {
   fi
 
   for name in "${names[@]}"; do
-    if [[ -z "${SKILL_GROUPS[$name]:-}" ]]; then
-      err "Unknown skill group: $name (available: core, web, all)"
+    if ! group_exists "$name"; then
+      err "Unknown skill group: $name (available: ${SKILL_GROUP_NAMES[*]}, all)"
       return 1
     fi
     read -r -a members <<< "${SKILL_GROUPS[$name]}"
@@ -702,6 +875,7 @@ resolve_skill_groups() {
   local spec=""
   SELECT_ALL=false
   SELECTED=()
+  load_skill_groups || return 1
   if $GROUP_FLAG_SET; then
     spec="$GROUP_SPEC"
   elif [[ -v SKILL_GROUP ]]; then
@@ -753,7 +927,8 @@ host_render_args() {
 cmd_list_groups() {
   local group groups_members
   local -a members
-  for group in core web; do
+  load_skill_groups || return 1
+  for group in "${SKILL_GROUP_NAMES[@]}"; do
     groups_members="${SKILL_GROUPS[$group]}"
     read -r -a members <<< "$groups_members"
     printf '%s  %d  %s\n' "$group" "${#members[@]}" "$groups_members"
