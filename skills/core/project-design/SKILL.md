@@ -72,19 +72,34 @@ skill forbids.
 
 ### `ui/` layout
 
-When `docs/ui/` exists, it holds one markdown file per screen and a `mockup/`
-folder with one self-contained HTML page:
+When `docs/ui/` exists, it holds one markdown file per screen, a `parts/`
+folder with one per-part mockup per spec, and a `mockup/` folder with one
+self-contained full-page HTML demo:
 
 ```
 docs/ui/
 ├── README.md          index: every screen, its states, its spec file
 ├── guidelines.md      the design guideline: tokens, components, a11y, do/don't
-├── <page>.md          one per screen — layout, elements, tokens, states
+├── <name>.md          one per screen — layout, elements, tokens, states
+├── parts/<name>.html  one per spec — that part in every state, CSS inline
 └── mockup/            one HTML page, CSS inline, links every screen
 ```
 
+`docs/ui/README.md` indexes each spec markdown and its `parts/<name>.html`
+beside it.
+
 The mockup is one HTML file with its CSS inline, not a set of files. It is
 reference material for the implementer, not source.
+
+Each `<name>.md` spec has a per-part mockup at `docs/ui/parts/<name>.html`,
+named after the spec: one self-contained HTML page per component or feature
+spec, CSS inline, opening directly in a browser with no server and no external
+assets. It uses the design tokens as CSS variables and the real component class
+names the coder will implement. It shows that one part in every state as
+labelled boards, dark and light, with a phone-width board when the part appears
+on mobile; each board carries a short caption naming the state and the spec
+section it comes from. Optional minimal JavaScript for demo toggles is fine.
+It is not source.
 
 The design guideline is the rulebook every screen follows: tokens, component
 states, responsive rules, accessibility, and an explicit do/don't list. Write
