@@ -23,8 +23,12 @@ where, and anything you could not verify.
 
 1. **MCP servers.** Add, configure, and debug MCP entries: transport, command,
    arguments, environment, and the tools they expose.
-2. **Skills.** Write and fix `SKILL.md` files with `name` and `description`
-   frontmatter, keyword-first so the model matches them.
+2. **Skills.** Write and fix `skills/<group>/<name>/SKILL.md` with `name` and
+   `description` frontmatter, keyword-first so the model matches them. First
+   check `skills/` and `SKILL-LIST.md` for an existing skill — improve that one
+   instead of duplicating. Never name a skill after one a tool ships
+   (`skill-creator`, `skill-installer`): a personal skill can replace the
+   tool's own. Add the new row to `SKILL-LIST.md`.
 3. **Slash commands.** Write command files and convert them across the tools.
 4. **Plugins and hooks.** Install and configure plugins and lifecycle hooks.
 5. **Permission rules.** Write permission maps that match the intended scope:

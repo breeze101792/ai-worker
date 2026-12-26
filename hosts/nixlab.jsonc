@@ -109,7 +109,8 @@
       { "action": "provider.use", "resource": "ollama", "effect": "allow" },
       { "action": "provider.use", "resource": "strata", "effect": "allow" },
       { "action": "provider.use", "resource": "strata-lan", "effect": "allow" },
-      { "action": "provider.use", "resource": "macllama", "effect": "allow" }
+      { "action": "provider.use", "resource": "macllama", "effect": "allow" },
+      { "action": "provider.use", "resource": "opencode-go", "effect": "allow" }
     ]
   },
 

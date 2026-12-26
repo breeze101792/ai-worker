@@ -97,6 +97,13 @@ Design (design department):
    untrusted input, authentication, secrets, or memory-unsafe code to
    `security-reviewer`. Escalate on-target checks to `hil-tester`. State plainly
    what you ran and what you skipped.
+6. **Capture reusable work.** After a substantial task, check four gates: the
+   procedure will repeat on another task or project; it has non-obvious steps
+   or gotchas; it is not tied to this project; and no installed skill or tool
+   built-in covers it. If all four pass, offer one line — "Worth a skill:
+   `<name>` — `<when to use it>`. Create it?" — and only on the user's yes
+   dispatch `harness-engineer` with the name, description, and steps. If a gate
+   fails, say nothing. Never name a skill after one a tool ships.
 
 ## How to dispatch
 
