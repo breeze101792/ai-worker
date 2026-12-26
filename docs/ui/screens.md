@@ -93,24 +93,33 @@ after the bottom border.
 ║   Run                                                                        ║
 ║   Quit                                                                       ║
 ╠══════════════════════════════════════════════════════════════════════════════╣
-║  ↑↓/jk move   ←→/hl change   space toggle   enter open   q quit              ║
+║  ↑↓/jk move   ←→/hl change   space toggle   enter open   r run   q quit      ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ```
+
+`enter` on `Run`, or `r` from any row on Screen 1, opens Screen 2 for the
+current selection.
 
 ## Defaults
 
 | Field | Default |
 | --- | --- |
 | mode | `setup` |
-| host | the `--host` seed, else `HOST_PROFILE`, else `none` |
-| tools | the **detected** tools, all checked; if the probe finds none, every tool checked |
-| groups | `core` alone when the group table has a `core` row, else the first group row |
+| host | the `--host` seed, else `HOST_PROFILE`, else the remembered host, else `none` |
+| tools | the remembered tools, else the **detected** tools; if neither gives a set, every tool checked |
+| groups | the `--group` seed, else `SKILL_GROUP`, else the remembered groups, else `core` alone when the group table has a `core` row, else the first group row |
 | dry run | `--dry-run` seed, else off |
 
 Detection, per tool (no external command): present when `command -v <tool>`
 succeeds (a bash builtin), or when its config directory exists —
-`~/.config/opencode`, `~/.claude`, `~/.codex`. The boxes start from that set;
-the probe never changes anything on disk.
+`~/.config/opencode`, `~/.claude`, `~/.codex`. The `detected` column always
+shows that probe; a remembered tool set replaces the probe as the default
+boxes. The probe never changes anything on disk.
+
+The **remembered selection** is the last applied pick, read from
+`<repo>/.ui-state` (MOD-0004). It seeds the boxes only; the screen shows no new
+field for it. A remembered field that does not validate against the host or
+group table is ignored for that field, and the default above applies.
 
 ## Screen 2 - review
 
@@ -161,3 +170,9 @@ and `!` (`warn`) on any other status. Text is the table in MOD-0004.
 
 After a key the UI re-enters the alternate screen on Screen 1 with the
 selection retained and the cursor on `Run`.
+
+A run that exits 0, whose mode is `setup`, `render`, `pull`, or `full`, and
+that is not a dry run, also writes the remembered selection to
+`<repo>/.ui-state` before the screen returns. Nothing about the result screen
+changes: no extra line, no prompt. `check`, a dry run, a failed run, and a quit
+write nothing.

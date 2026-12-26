@@ -5,7 +5,8 @@ exact command, run it, and report what the exit code means (IF-0001, F5).
 
 **Must not do:** compose or install a config, link anything, pull anything, or
 re-implement a rule of `setup.sh` or `render-configs.py`. It builds an argv and
-runs it. It parses no host profile. It reads no model ID.
+runs it. It parses no host profile. It reads no model ID. The one file it
+writes is its own state file, `<repo>/.ui-state`.
 
 **Dependencies:** bash 3.2 builtins only — `printf`, `read`, `shopt`, arrays,
 `case`. No external command (`tput`, `clear`, `stty`, `tail`, `sed`, `realpath`
@@ -14,7 +15,8 @@ are all absent from the closed PATH and from this script). Calls
 else in the repo.
 
 **State owned:** the mode table, the tool-name constant, the current selection
-(mode, host, tools, groups, dry run), the screen cursor.
+(mode, host, tools, groups, dry run), the screen cursor, and the remembered
+selection in `<repo>/.ui-state`.
 
 **Visibility:** public — invoked only as `setup.sh ui` (IF-0001).
 
@@ -81,17 +83,97 @@ whose first field is empty or outside `[A-Za-z0-9._-]` is not a group name: exit
 ## Seeding and validation
 
 Seeds, in priority order: the forwarded flag, then `HOST_PROFILE` / `SKILL_GROUP`
-as `setup.sh` reads them, then the default — host `none`, the detected tools
-(all tools when none was detected), the `core` group alone (the first group when
-the table has no `core`), dry run off. Mode always starts at `setup`. Detection
-never writes anything: it only pre-checks boxes.
+as `setup.sh` reads them, then the remembered selection in `<repo>/.ui-state`,
+then the default — host `none`, the detected tools (all tools when none was
+detected), the `core` group alone (the first group when the table has no
+`core`), dry run off. Mode always starts at `setup`. Detection never writes
+anything: it only pre-checks boxes. `--print-plan` uses the same seed chain and
+still writes nothing.
 
 | Input | Rule | On failure |
 | --- | --- | --- |
 | `--host` spec | a discovered host name or `none`; an empty spec is not a seed | stderr `Unknown host: <spec>` or `Empty --host value`, exit 1 |
 | `--group` spec | `all`, or comma-separated discovered group names, no empty part; an empty spec is not a seed | stderr `Unknown skill group: <part>` or `Empty --group value`, exit 1 |
+| remembered host | a discovered host name or `none` | field ignored, host default applies; never an error |
+| remembered tools | every comma-separated name is in `UI_TOOLS`, non-empty list; duplicates collapse to one box | field ignored, detection default applies; never an error |
+| remembered groups | `all` alone, or comma-separated discovered group names, no empty part; duplicates collapse to one box | field ignored, group default applies; never an error |
 | tools | never empty | — (toggle refuses clearing the last box) |
 | mode with a host required (`pull`, `full`) | not selectable while host is `none` | — (cycle skips them) |
+
+The flag and environment specs keep the fatal path above (REQ-UI-005). The
+remembered fields are validated separately and softly: no bad state-file
+content can exit non-zero.
+
+## Remembered selection — `<repo>/.ui-state`
+
+A hidden file at the repository root, listed in `.gitignore`. It holds the last
+selection a successful run applied, so the next launch starts there.
+
+### Format
+
+One `key=value` line per field, read with `while IFS= read -r` and `case`, never
+`sourced`. Keys in write order, newline-terminated; a trailing final newline is
+written.
+
+    host=nixlab
+    tools=opencode,claude
+    groups=core,web
+
+| Key | Value |
+| --- | --- |
+| `host` | a discovered host name, or `none` |
+| `tools` | checked names in `UI_TOOLS` order, joined with `,` |
+| `groups` | `all` when every box is checked, else checked names in `list-groups` order, joined with `,` |
+
+`groups=all` is a value, not an expansion: a group added to the table later is
+seeded checked by a remembered `all`, and the composed plan still omits
+`--group`.
+
+### Read
+
+- Missing, unreadable, or symlinked file: all three fields absent, no message.
+- A line with no `=`, an unknown key, or an empty value: that line is ignored.
+- A field that fails its table check above (unknown host, unknown or empty
+  group, unknown or empty tool, `all` combined with a name): that field is
+  ignored and its default applies. Other fields are unaffected.
+- The read happens after host and group discovery, in the seeding stage, through
+  its own validation branch — it never prints to stderr and never exits.
+
+### Write
+
+`ui_run` writes the state after the child exits 0, provided the mode is
+`setup`, `render`, `pull`, or `full`, and `UI_DRY` is off. `check`, a dry run, a
+failed child, and a quit write nothing.
+
+| Mode | Fields written |
+| --- | --- |
+| `setup`, `full` | `host`, `tools`, `groups` |
+| `render`, `pull` | `host` |
+| `check` | none |
+
+- A field a run did not use keeps its previous value: the file is read again at
+  write time and the used fields replace only their own keys; unused valid
+  fields are copied through verbatim (in their stored order). A key that was
+  absent and not used stays absent; a line that would be ignored on read is
+  dropped.
+- The file always records what last ran. A remembered value that failed
+  validation on read, or names a host or group missing from this checkout, is
+  replaced by the value the successful run actually used (or dropped if that
+  mode did not use the field).
+- `host` is the selected host name (`none` included). `tools` is the checked
+  tools in `UI_TOOLS` order. `groups` is `all` when every box is checked, else
+  the checked groups in `list-groups` order.
+- The write is `printf` into `"$ROOT/.ui-state"` — builtins and redirection
+  only, no temporary file, no `mkdir` (the repo root exists).
+- It is fail-soft: if `"$ROOT/.ui-state"` is a symlink (`-L`), a directory, a
+  non-regular file such as a FIFO, or not writable, or the repo is read-only,
+  the write is skipped silently. The result line, the child's effects, and the
+  UI exit code are unchanged (the script runs `set -euo pipefail`; the write
+  must be guarded so a failure cannot abort the loop). The check-then-open race
+  in the repo directory is accepted: the writer holds no more trust than the
+  repo itself, and the content is validated names only.
+- Last writer wins. Two UI sessions share the file; a read during a write sees a
+  partial file and falls back to defaults field by field.
 
 ## `--print-plan`
 
@@ -139,7 +221,9 @@ during the probe are replayed as the first key. In code:
   is in the terminal process group.
 - Keys are decoded one byte at a time. `read -t 0` to test for a pending byte
   is not relied on; `-t 1` is used after `ESC` because bash 3.2 rejects
-  fractional timeouts. `q` is the instant quit.
+  fractional timeouts. `q` is the instant quit. On Screen 1, `r` opens the
+  review screen from any row, the same path as `enter` on `Run`; on the review
+  screen it is ignored.
 
 ## Exit codes
 
@@ -183,4 +267,13 @@ script writes nothing to the terminal, prints to stderr
 | tool set equals `setup.sh help` | host case | T-0167 |
 | non-TTY refuses | exit 1, no writes | T-0160 |
 | bash 3.2 construct clean | MOD-0003 extended | T-0168 |
+| remembered selection seeds the picker; flag > env > state > default | sandbox case | T-0218, T-0219 |
+| state file fail-soft: bad host, group, tool, line | sandbox case | T-0220, T-0221 |
+| state written only after an exit-0 non-dry `setup`/`render`/`pull`/`full` run | pty case | T-0222, T-0223, T-0229 |
+| `check`, dry run, failure, quit write no state | pty case | T-0223, T-0224, T-0225 |
+| unwritable, read-only, symlinked, or non-regular state path is ignored silently | pty case | T-0226 |
+| unused fields keep their previous value | pty case | T-0227 |
+| `groups=all` includes a group added later and is written when every box is checked | sandbox and pty cases | T-0228 |
+| sandbox copy excludes `.ui-state` | harness case | T-0004 |
+| `r` on Screen 1 opens the review from any row; the hint bar names it | pty case | T-0230 |
 | keys, resize, Ctrl-C, terminal restore | by hand on a real terminal | — (accepted cost) |

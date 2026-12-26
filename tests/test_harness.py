@@ -10,7 +10,7 @@ from pathlib import Path
 from tests import harness
 
 GROUP_ORDER = ("core", "web", "nas", "all")
-EXCLUDED_ROOTS = (".git", ".claude", ".codex", ".omx", "docs", "tests")
+EXCLUDED_ROOTS = (".git", ".claude", ".codex", ".omx", ".ui-state", "docs", "tests")
 NESTED_DOCS = "repo/codex/skills/docs"
 PROBE = ["bash", "-c", "echo o; echo e >&2; exit 3"]
 MAPPED_ARGV = ["bash", "setup.sh", "help"]
@@ -116,6 +116,20 @@ class HarnessCases(harness.SandboxTestCase):
         self.assertIn("repo/setup.sh", keys)
         self.assertIn("repo/scripts/render-configs.py", keys)
         self.assertIn("repo/scripts/sync-agents.py", keys)
+        # A remembered UI selection at the repo root is dropped; a nested one
+        # of the same name is copied (T-0004, REQ-TEST-022).
+        self.assertEqual(
+            harness._copy_ignore(
+                str(harness.REPO_ROOT), [".ui-state", "setup.sh", "codex"]
+            ),
+            {".ui-state"},
+        )
+        self.assertEqual(
+            harness._copy_ignore(
+                str(harness.REPO_ROOT / "codex"), [".ui-state", "docs"]
+            ),
+            set(),
+        )
 
     def test_t0005_guard_rejects_home_outside_the_sandbox(self) -> None:
         """T-0005: HOME outside the sandbox is refused before the run."""

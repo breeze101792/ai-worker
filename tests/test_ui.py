@@ -148,6 +148,33 @@ UI_RULE_FIXTURES = (
     ("fractional read -t", "read -s -n 1 -r -t 0.5 key\n"),
     ("realpath", "root=$(realpath ./scripts)\n"),
 )
+# Remembered selection (MOD-0004, IF-0006): the state file, and the keys that
+# drive a run from Screen 1 — cycle to the mode, move down to Run, Enter opens
+# the review, Enter runs, any key returns, and `q` quits.
+STATE_FILE = "repo/.ui-state"
+KEY_ENTER = b"\r"
+KEY_DOWN = b"j"
+KEY_RIGHT = b"l"
+KEY_RETURN = b"x"
+KEY_QUIT = b"q"
+# T-0228: the keys from the Command row to check every group box and open Run:
+# down to `web` (row 7), space, down to `nas`, space, down to Run, Enter.
+CHECK_ALL_GROUPS_KEYS = (
+    KEY_DOWN * 7 + b" " + KEY_DOWN + b" " + KEY_DOWN + KEY_ENTER
+)
+# T-0228: the declarations and command-list arm a new group needs in the
+# sandbox copy of setup.sh.
+GROUP_NAMES_LINE = "SKILL_GROUP_NAMES=(core web nas)"
+GROUP_NAMES_WITH_EXTRA = "SKILL_GROUP_NAMES=(core web nas extra)"
+GROUP_COMMANDS_ANCHOR = (
+    '    nas)  printf \'%s\' "" ;;\n'
+    "    *)    return 1 ;;\n"
+)
+GROUP_COMMANDS_WITH_EXTRA = (
+    '    nas)  printf \'%s\' "" ;;\n'
+    '    extra) printf \'%s\' "" ;;\n'
+    "    *)    return 1 ;;\n"
+)
 
 
 def children(sandbox: harness.Sandbox, relpath: str) -> list[str]:
@@ -1194,3 +1221,412 @@ class UiCases(harness.SandboxTestCase):
         self.assertNotIn(FRAME_UTF8, after_resize, report)
         self.assertNotIn(ASCII_FRAME_RULE, after_resize, report)
         sandbox.assert_unchanged(before)
+
+    # -- remembered selection (T-0218…T-0228) ---------------------------
+
+    def ui_run_rows(self, sandbox: harness.Sandbox, mode: str) -> int:
+        """Rows above Run on Screen 1 for `mode`: command, host, dry, boxes."""
+        rows = 2
+        if mode != CHECK:
+            rows += 1
+        if mode in ("setup", "full"):
+            rows += len(TOOL_EFFECTS) + len(self.group_names(sandbox))
+        return rows
+
+    def ui_keys_to_run(self, sandbox: harness.Sandbox, mode: str) -> bytes:
+        """The key burst that cycles to `mode` and opens its review screen."""
+        return (
+            KEY_RIGHT * MODES.index(mode)
+            + KEY_DOWN * self.ui_run_rows(sandbox, mode)
+            + KEY_ENTER
+        )
+
+    def run_ui(
+        self,
+        sandbox: harness.Sandbox,
+        args: Sequence[str] = (),
+        *,
+        mode: str = "setup",
+        env: Mapping[str, str | None] | None = None,
+    ) -> tuple[int, bytes]:
+        """Drive the picker to a run of `mode`: review, run, return, quit."""
+        overrides: dict[str, str | None] = {
+            "TERM": TERM_XTERM,
+            "LC_ALL": UTF8_LOCALE,
+        }
+        for name, value in (env or {}).items():
+            overrides[name] = value
+        steps = (
+            self.ui_keys_to_run(sandbox, mode),
+            KEY_ENTER,
+            KEY_RETURN + KEY_QUIT,
+        )
+        return self.run_in_a_pty(
+            sandbox,
+            ["setup", "ui", *args],
+            steps=steps,
+            env=overrides,
+            timeout=PTY_STEPS_TIMEOUT,
+        )
+
+    def test_t0218_the_remembered_selection_seeds_the_plan(self) -> None:
+        """T-0218: `.ui-state` seeds host, tools, and groups; the plan reads it."""
+        sandbox = self.sandbox(fakes=())
+        sandbox.write_text(
+            STATE_FILE, f"host={HOST}\ntools=claude\ngroups={WEB_GROUP}\n"
+        )
+        before = sandbox.snapshot()
+        plan = self.print_plan(sandbox)
+        sandbox.assert_unchanged(before)
+        self.assertEqual([self.mode_of(words) for words in plan], list(MODES), plan)
+        for words in plan:
+            self.assertEqual(self.flag_value(words, HOST_FLAG), HOST, words)
+        for mode in ("setup", "full"):
+            words = self.mode_words(plan, mode)
+            self.assertEqual(self.tools_of(words), ["claude"], plan)
+            self.assertEqual(self.flag_value(words, GROUP_FLAG), WEB_GROUP, plan)
+
+        result = self.run_plan_line(sandbox, self.mode_words(plan, "setup"))
+        self.assertExit(result, 0)
+        self.assertExists(sandbox, f"{fixtures.CLAUDE_SKILLS}/{WEB_SKILL}", result)
+        self.assertExists(
+            sandbox, f"{fixtures.CLAUDE_COMMANDS}/{WEB_COMMAND}", result
+        )
+        self.assertMissing(
+            sandbox, f"{fixtures.CLAUDE_SKILLS}/{CORE_SKILLS[0]}", result
+        )
+        self.assertMissing(sandbox, fixtures.OPENCODE_TARGET, result)
+
+    def test_t0219_flag_beats_env_beats_state(self) -> None:
+        """T-0219: seed order is flag > environment > remembered state."""
+        state = f"host={HOST}\ntools=claude\ngroups={WEB_GROUP}\n"
+
+        seeded = self.sandbox(fakes=())
+        seeded.write_text(STATE_FILE, state)
+        before = seeded.snapshot()
+        plan = self.print_plan(seeded)
+        seeded.assert_unchanged(before)
+        for words in plan:
+            self.assertEqual(self.flag_value(words, HOST_FLAG), HOST, words)
+        for mode in ("setup", "full"):
+            words = self.mode_words(plan, mode)
+            self.assertEqual(self.tools_of(words), ["claude"], plan)
+            self.assertEqual(self.flag_value(words, GROUP_FLAG), WEB_GROUP, plan)
+
+        environ = self.sandbox(
+            fakes=(),
+            env={"HOST_PROFILE": OTHER_HOST, "SKILL_GROUP": CORE_GROUP},
+        )
+        environ.write_text(STATE_FILE, state)
+        before = environ.snapshot()
+        plan = self.print_plan(environ)
+        environ.assert_unchanged(before)
+        for words in plan:
+            self.assertEqual(self.flag_value(words, HOST_FLAG), OTHER_HOST, words)
+        for mode in ("setup", "full"):
+            words = self.mode_words(plan, mode)
+            self.assertEqual(self.tools_of(words), ["claude"], plan)
+            self.assertEqual(self.flag_value(words, GROUP_FLAG), CORE_GROUP, plan)
+
+        flagged = self.sandbox(
+            fakes=(),
+            env={"HOST_PROFILE": OTHER_HOST, "SKILL_GROUP": CORE_GROUP},
+        )
+        flagged.write_text(STATE_FILE, state)
+        before = flagged.snapshot()
+        plan = self.print_plan(
+            flagged, HOST_FLAG, HOST, GROUP_FLAG, NAS_GROUP
+        )
+        flagged.assert_unchanged(before)
+        for words in plan:
+            self.assertEqual(self.flag_value(words, HOST_FLAG), HOST, words)
+        for mode in ("setup", "full"):
+            words = self.mode_words(plan, mode)
+            self.assertEqual(self.tools_of(words), ["claude"], plan)
+            self.assertEqual(self.flag_value(words, GROUP_FLAG), NAS_GROUP, plan)
+
+    def test_t0220_invalid_state_lines_fall_back_to_defaults(self) -> None:
+        """T-0220: malformed lines and bad fields are ignored, never fatal."""
+        bad = (
+            "no-equals-sign\n"
+            "unknown=web\n"
+            "host=\n"
+            "host=ghost\n"
+            "tools=opencode,ghosttool\n"
+            "groups=ghostgroup\n"
+            "groups=all,core\n"
+        )
+        seeded = self.sandbox(fakes=())
+        seeded.write_text(STATE_FILE, bad)
+        before = seeded.snapshot()
+        plan = self.print_plan(seeded)
+        seeded.assert_unchanged(before)
+        clean = self.sandbox(fakes=())
+        self.assertEqual(plan, self.print_plan(clean), plan)
+        self.assertEqual(
+            self.flag_value(self.mode_words(plan, "setup"), GROUP_FLAG),
+            CORE_GROUP,
+            plan,
+        )
+
+        result = seeded.run(["setup", "ui", HOST_FLAG, "nope", "--print-plan"])
+        self.assertExit(result, 1)
+        self.assertOnStderr("Unknown host: nope", result)
+
+    def test_t0221_duplicates_collapse_and_a_bad_field_is_dropped(self) -> None:
+        """T-0221: duplicates collapse to one box; a bad field drops alone."""
+        first = self.sandbox(fakes=())
+        first.write_text(
+            STATE_FILE,
+            f"host={HOST}\ntools=opencode,opencode\ngroups={WEB_GROUP},ghost\n",
+        )
+        plan = self.print_plan(first)
+        self.assertEqual(len(plan), len(MODES), plan)
+        words = self.mode_words(plan, "setup")
+        self.assertEqual(self.tools_of(words), ["opencode"], plan)
+        self.assertEqual(self.flag_value(words, GROUP_FLAG), CORE_GROUP, plan)
+        for words in plan:
+            self.assertEqual(self.flag_value(words, HOST_FLAG), HOST, words)
+
+        second = self.sandbox(fakes=())
+        second.write_text(STATE_FILE, "tools=codex,opencode\ngroups=all\n")
+        plan = self.print_plan(second)
+        self.assertEqual(
+            [self.mode_of(words) for words in plan],
+            ["setup", "render", CHECK],
+            plan,
+        )
+        words = self.mode_words(plan, "setup")
+        self.assertEqual(self.tools_of(words), ["opencode", "codex"], plan)
+        self.assertNotIn(GROUP_FLAG, words, plan)
+        for words in plan:
+            self.assertEqual(self.flag_value(words, HOST_FLAG), NONE_HOST, words)
+
+    def test_t0222_a_successful_run_writes_the_state_file(self) -> None:
+        """T-0222: an exit-0 non-dry run writes host, tools, and groups."""
+        sandbox = self.sandbox(fakes=())
+        self.detect_tools(sandbox, ("claude",))
+        status, captured = self.run_ui(
+            sandbox, ["--host", HOST, "--group", WEB_GROUP]
+        )
+        report = f"pty output:\n{self.pty_text(captured)}"
+        self.assertEqual(status, 0, report)
+        self.assertIn(b"linked. Restart the tools.", captured, report)
+        self.assertEqual(
+            sandbox.read_text(STATE_FILE),
+            f"host={HOST}\ntools=claude\ngroups={WEB_GROUP}\n",
+            report,
+        )
+        self.assertTrue(sandbox.exists(fixtures.CLAUDE_TARGET), report)
+
+    def test_t0223_a_dry_run_writes_no_state(self) -> None:
+        """T-0223: a dry run exits 0 and leaves `.ui-state` absent."""
+        sandbox = self.sandbox(fakes=())
+        self.detect_tools(sandbox, ("claude",))
+        before = sandbox.snapshot()
+        status, captured = self.run_ui(sandbox, ["--dry-run", "--host", HOST])
+        report = f"pty output:\n{self.pty_text(captured)}"
+        self.assertEqual(status, 0, report)
+        self.assertIn(b"linked. Restart the tools.", captured, report)
+        self.assertFalse(sandbox.exists(STATE_FILE), report)
+        sandbox.assert_unchanged(before)
+
+    def test_t0224_a_clean_check_run_writes_no_state(self) -> None:
+        """T-0224: `check` exits 0 on a clean tree and writes no `.ui-state`."""
+        sandbox = self.sandbox(env={"HOST_PROFILE": HOST})
+        installed = sandbox.run(["setup", "render", HOST_FLAG, HOST])
+        self.assertExit(installed, 0)
+        before = sandbox.snapshot()
+        status, captured = self.run_ui(sandbox, mode=CHECK)
+        report = f"pty output:\n{self.pty_text(captured)}"
+        self.assertEqual(status, 0, report)
+        self.assertIn(b"no drift.", captured, report)
+        self.assertFalse(sandbox.exists(STATE_FILE), report)
+        sandbox.assert_unchanged(before)
+
+    def test_t0225_a_failed_run_and_a_quit_write_no_state(self) -> None:
+        """T-0225: a failed child and a quit from the menu write no state."""
+        failing = self.sandbox(fakes=())
+        self.detect_tools(failing, ("claude",))
+        failing.remove(fixtures.RENDER_HELPER)
+        before = failing.snapshot()
+        status, captured = self.run_ui(failing, ["--host", HOST])
+        report = f"pty output:\n{self.pty_text(captured)}"
+        self.assertEqual(status, 0, report)
+        self.assertIn(b"failed - see output above", captured, report)
+        self.assertFalse(failing.exists(STATE_FILE), report)
+        failing.assert_unchanged(before)
+
+        quitting = self.sandbox(fakes=())
+        status, captured = self.run_in_a_pty(
+            quitting,
+            ["setup"],
+            steps=(KEY_QUIT,),
+            env={"TERM": TERM_XTERM, "LC_ALL": UTF8_LOCALE},
+            timeout=PTY_STEPS_TIMEOUT,
+        )
+        report = f"pty output:\n{self.pty_text(captured)}"
+        self.assertEqual(status, 0, report)
+        self.assertFalse(quitting.exists(STATE_FILE), report)
+
+    def test_t0226_a_directory_or_symlink_state_path_is_ignored(self) -> None:
+        """T-0226: a directory or symlink at `.ui-state` leaves the run untouched."""
+        directory = self.sandbox(fakes=())
+        self.detect_tools(directory, ("claude",))
+        directory.write_text(f"{STATE_FILE}/keep", "")
+        status, captured = self.run_ui(directory, ["--host", HOST])
+        report = f"pty output:\n{self.pty_text(captured)}"
+        self.assertEqual(status, 0, report)
+        self.assertIn(b"linked. Restart the tools.", captured, report)
+        self.assertTrue(directory.path(STATE_FILE).is_dir(), report)
+        self.assertTrue(directory.exists(f"{STATE_FILE}/keep"), report)
+
+        linked = self.sandbox(fakes=())
+        self.detect_tools(linked, ("claude",))
+        linked.write_text("elsewhere.txt", "keep\n")
+        linked.symlink(STATE_FILE, str(linked.path("elsewhere.txt")))
+        status, captured = self.run_ui(linked, ["--host", HOST])
+        report = f"pty output:\n{self.pty_text(captured)}"
+        self.assertEqual(status, 0, report)
+        self.assertIn(b"linked. Restart the tools.", captured, report)
+        self.assertEqual(linked.read_text("elsewhere.txt"), "keep\n", report)
+        self.assertTrue(linked.path(STATE_FILE).is_symlink(), report)
+
+        # Root ignores the directory mode, so the failed open needs a non-root
+        # user. The write must fail without a stray stderr line.
+        if os.geteuid() != 0:
+            readonly = self.sandbox(fakes=())
+            self.detect_tools(readonly, ("claude",))
+            readonly.chmod("repo", 0o555)
+            self.addCleanup(readonly.chmod, "repo", 0o755)
+            status, captured = self.run_ui(readonly, ["--host", HOST])
+            report = f"pty output:\n{self.pty_text(captured)}"
+            self.assertEqual(status, 0, report)
+            self.assertIn(b"linked. Restart the tools.", captured, report)
+            self.assertNotIn(b"Permission denied", captured, report)
+            self.assertFalse(readonly.exists(STATE_FILE), report)
+
+    def test_t0227_unused_fields_keep_their_previous_value(self) -> None:
+        """T-0227: a render run replaces host and keeps tools and groups."""
+        sandbox = self.sandbox(fakes=())
+        self.detect_tools(sandbox, ("claude",))
+        sandbox.write_text(
+            STATE_FILE, f"host={NONE_HOST}\ntools=claude\ngroups={WEB_GROUP}\n"
+        )
+        status, captured = self.run_ui(sandbox, ["--host", HOST], mode="render")
+        report = f"pty output:\n{self.pty_text(captured)}"
+        self.assertEqual(status, 0, report)
+        self.assertEqual(
+            sandbox.read_text(STATE_FILE),
+            f"host={HOST}\ntools=claude\ngroups={WEB_GROUP}\n",
+            report,
+        )
+
+    def test_t0228_groups_all_includes_a_group_added_later(self) -> None:
+        """T-0228: `groups=all` checks a group added after it was written."""
+        sandbox = self.sandbox(fakes=())
+        state = f"host={HOST}\ntools=opencode\ngroups={GROUP_ALL}\n"
+        sandbox.write_text(STATE_FILE, state)
+        plan = self.print_plan(sandbox)
+        self.assertNotIn(GROUP_FLAG, self.mode_words(plan, "setup"), plan)
+
+        source = sandbox.read_text("repo/setup.sh")
+        self.assertIn(GROUP_NAMES_LINE, source)
+        self.assertIn(GROUP_COMMANDS_ANCHOR, source)
+        source = source.replace(GROUP_NAMES_LINE, GROUP_NAMES_WITH_EXTRA, 1)
+        source = source.replace(
+            GROUP_COMMANDS_ANCHOR, GROUP_COMMANDS_WITH_EXTRA, 1
+        )
+        sandbox.write_text("repo/setup.sh", source)
+        sandbox.write_text(
+            "repo/skills/extra/demo/SKILL.md",
+            "---\nname: demo\ndescription: demo group member\n---\n",
+        )
+        plan = self.print_plan(sandbox)
+        setup = self.mode_words(plan, "setup")
+        self.assertNotIn(GROUP_FLAG, setup, plan)
+        result = self.run_plan_line(sandbox, setup)
+        self.assertExit(result, 0)
+        self.assertExists(sandbox, f"{fixtures.OPENCODE_SKILLS}/demo", result)
+        self.assertEqual(sandbox.read_text(STATE_FILE), state)
+
+        # The write side: checking every group box stores the value `all`.
+        write = self.sandbox(fakes=())
+        self.detect_tools(write, ("claude",))
+        status, captured = self.run_in_a_pty(
+            write,
+            ["setup", "ui", "--host", HOST],
+            steps=(CHECK_ALL_GROUPS_KEYS, KEY_ENTER, KEY_RETURN + KEY_QUIT),
+            env={"TERM": TERM_XTERM, "LC_ALL": UTF8_LOCALE},
+            timeout=PTY_STEPS_TIMEOUT,
+        )
+        report = f"pty output:\n{self.pty_text(captured)}"
+        self.assertEqual(status, 0, report)
+        self.assertEqual(
+            write.read_text(STATE_FILE),
+            f"host={HOST}\ntools=claude\ngroups={GROUP_ALL}\n",
+            report,
+        )
+
+    def test_t0229_pull_and_full_write_their_fields(self) -> None:
+        """T-0229: a successful `pull` writes host only; `full` writes all three."""
+        pulling = self.sandbox()
+        log = str(pulling.path(fixtures.OLLAMA_LOG))
+        status, captured = self.run_ui(
+            pulling, ["--host", HOST], mode="pull", env={"FAKE_OLLAMA_LOG": log}
+        )
+        report = f"pty output:\n{self.pty_text(captured)}"
+        self.assertEqual(status, 0, report)
+        self.assertEqual(pulling.read_text(STATE_FILE), f"host={HOST}\n", report)
+        self.assertTrue(pulling.exists(fixtures.OLLAMA_LOG), report)
+
+        everything = self.sandbox()
+        log = str(everything.path(fixtures.OLLAMA_LOG))
+        status, captured = self.run_ui(
+            everything,
+            ["--host", HOST],
+            mode="full",
+            env={"FAKE_OLLAMA_LOG": log},
+        )
+        report = f"pty output:\n{self.pty_text(captured)}"
+        self.assertEqual(status, 0, report)
+        self.assertEqual(
+            everything.read_text(STATE_FILE),
+            f"host={HOST}\ntools=opencode\ngroups={CORE_GROUP}\n",
+            report,
+        )
+        self.assertTrue(everything.exists(fixtures.OLLAMA_LOG), report)
+
+    def test_t0230_r_opens_the_review_screen(self) -> None:
+        """T-0230: `r` on Screen 1 opens review from any row; it is inert there."""
+        sandbox = self.sandbox(fakes=())
+        self.detect_tools(sandbox, ("claude",))
+        marks: list[int] = []
+        steps: tuple[PtyStep, ...] = (
+            KEY_DOWN + b"r",
+            b"r" + KEY_ENTER,
+            KEY_RETURN + KEY_QUIT,
+        )
+        status, captured = self.run_in_a_pty(
+            sandbox,
+            ["setup", "ui", "--host", HOST, "--group", WEB_GROUP],
+            steps=steps,
+            env={"TERM": TERM_XTERM, "LC_ALL": UTF8_LOCALE},
+            marks=marks,
+            timeout=PTY_STEPS_TIMEOUT,
+        )
+        report = f"pty output:\n{self.pty_text(captured)}"
+        self.assertEqual(status, 0, report)
+        self.assertEqual(len(marks), len(steps), report)
+        review = self.pty_text(captured[marks[0] : marks[1]])
+        self.assertIn("review", review, report)
+        self.assertIn(HOST, review, report)
+        self.assertIn("claude", review, report)
+        self.assertNotIn("linked. Restart the tools.", review, report)
+        after = self.pty_text(captured[marks[1] : marks[2]])
+        self.assertIn("linked. Restart the tools.", after, report)
+        self.assertEqual(
+            sandbox.read_text(STATE_FILE),
+            f"host={HOST}\ntools=claude\ngroups={WEB_GROUP}\n",
+            report,
+        )

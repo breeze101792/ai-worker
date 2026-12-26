@@ -9,7 +9,7 @@ Nothing persists between cases.
 | Path | Kind | Content |
 | --- | --- | --- |
 | `<sb>/.sandbox` | file | ownership marker written by `create()`; `close()` refuses to remove a root without it |
-| `<sb>/repo/` | directory | working-tree copy: all files except root-level `.git`, `.claude`, `.codex`, `.omx`, `docs`, `tests`, and any `__pycache__` directory at any depth. Exclusions are anchored: `codex/skills/docs` is kept |
+| `<sb>/repo/` | directory | working-tree copy: all files except root-level `.git`, `.claude`, `.codex`, `.omx`, `.ui-state`, `docs`, `tests`, and any `__pycache__` directory at any depth. Exclusions are anchored: `codex/skills/docs` is kept |
 | `<sb>/home/` | directory | `HOME` for every command; targets land at `home/.config/opencode/`, `home/.claude/`, `home/.codex/`, `home/.agents/skills/` |
 | `<sb>/bin/` | directory | the requested fakes only: `ollama` (0755), `opencode` (0755) |
 | `<sb>/tools/` | directory | symlinks to the resolved host paths of the fixed tool set A-5 |
@@ -21,9 +21,10 @@ Nothing persists between cases.
 
 The copy excludes `.git` so no case can touch repository history, excludes the
 per-machine tool directories (`.claude`, `.codex`, `.omx`) because they are not
-part of the product, and excludes root `docs/` and `tests/` to keep the copy
-small. It includes uncommitted edits and untracked files under the copied
-directories.
+part of the product, excludes the UI's remembered selection (`.ui-state`) so a
+developer's last pick never seeds a case, and excludes root `docs/` and `tests/`
+to keep the copy small. It includes uncommitted edits and untracked files under
+the copied directories.
 
 ## Closed environment
 

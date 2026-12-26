@@ -60,7 +60,9 @@ SANDBOX_CUSTOM = "custom_llm"
 SNAPSHOT_ROOTS = (SANDBOX_HOME, SANDBOX_REPO, SANDBOX_BIN, SANDBOX_CUSTOM)
 
 # Root-anchored copy exclusions: `codex/skills/docs` is kept.
-ROOT_EXCLUDES = frozenset({".git", ".claude", ".codex", ".omx", "docs", "tests"})
+ROOT_EXCLUDES = frozenset(
+    {".git", ".claude", ".codex", ".omx", ".ui-state", "docs", "tests"}
+)
 CACHE_DIR = "__pycache__"
 
 FAKE_MODE = 0o755

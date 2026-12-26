@@ -30,6 +30,7 @@ described in `README.md` at the repo root.
 | ADR-0007 | [architecture/decisions/ADR-0007-custom-overlay.md](architecture/decisions/ADR-0007-custom-overlay.md) | final |
 | IF-0001 | [contracts/cli.md](contracts/cli.md) | final |
 | IF-0005 | [contracts/cli.md](contracts/cli.md) | final |
+| IF-0006 | [contracts/cli.md](contracts/cli.md) | final |
 | IF-0004 | [contracts/fakes.md](contracts/fakes.md) | final |
 | — | [contracts/api.md](contracts/api.md) | N/A |
 | — | [contracts/schemas.md](contracts/schemas.md) | N/A |
@@ -57,9 +58,13 @@ No product script changes. stdlib `unittest`, zero dependencies, no network.
 `scripts/setup-ui.sh` (MOD-0004) is an interactive front end to the existing
 commands: it picks host, tools, groups, and mode, shows the exact command, and
 runs it in the foreground. A bare `setup.sh` opens it on a terminal; tools are
-pre-checked from what is installed, and `core` alone is the default group. Screens are in [ui/screens.md](ui/screens.md);
-requirements REQ-UI-001…009 in
-[requirements/requirements.md](requirements/requirements.md); cases T-0160…T-0190.
+pre-checked from what is installed, and `core` alone is the default group.
+The last successful non-dry, non-check run also writes `<repo>/.ui-state`
+(gitignored, IF-0006), which seeds the boxes on the next launch. Screens are in
+[ui/screens.md](ui/screens.md);
+requirements REQ-UI-001…019 in
+[requirements/requirements.md](requirements/requirements.md); cases
+T-0160…T-0190, T-0218…T-0230.
 
 ## Feature addition — custom overlay (`../custom_llm`)
 

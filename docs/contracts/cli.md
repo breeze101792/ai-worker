@@ -42,6 +42,7 @@ Entry: `bash setup.sh [options] <command> [args]` (`setup.sh:126-249`).
 | a host name must resolve to `hosts/<name>.jsonc`; missing → exit 1, message names the path | `setup.sh:1184-1189` |
 | host selection applies to `render`, `link`, `pull`, `all` only; `list-groups`, `sync`, `help` ignore it; `ui` receives the raw spec as a seed and validates it itself (MOD-0004) | `setup.sh:1443-1446` |
 | group = `--group`, else `SKILL_GROUP`, else `all`; `ui` receives `--group`/`SKILL_GROUP` as a seed and validates it itself (MOD-0004) | `setup.sh:1145-1162`, `:1231-1233` |
+| `ui` seed order: flag, then `HOST_PROFILE`/`SKILL_GROUP`, then `<repo>/.ui-state`, then the default; only the flag and environment specs exit 1 when bad | MOD-0004 |
 | `all` combined with another group, an empty name, or an unknown name → exit 1 | `setup.sh:1103-1134` |
 
 ### Commands and effects
@@ -56,8 +57,8 @@ Entry: `bash setup.sh [options] <command> [args]` (`setup.sh:126-249`).
 | `list-groups` | prints one line per group then `all`: `name  count  members` | — | — | none | `setup.sh:1204-1216` |
 | `sync …` | see IF-0003 | drift or audit failure; setup-level usage error | helper usage/format error | mirror files on `apply` only | `setup.sh:1260-1290` |
 | `sync` with helper missing | — | "Sync helper not found" | — | none | `setup.sh:1262-1265` |
-| `ui` | quit from a menu; `--print-plan` printed the plan | bad seed (`--host`/`--group` spec), not a TTY, or `TERM=dumb` | discovery failure (`list-groups` failed), invalid argv word | none directly; a run inside the UI has the effect of the command it composes, run in the foreground; a run's result never changes the UI exit code | MOD-0004, `docs/ui/screens.md` |
-| `ui --print-plan` | prints one `bash <repo>/setup.sh …` line per selectable mode, in mode order, then exits | bad `--host`/`--group` seed | discovery failure | none | MOD-0004, `docs/ui/screens.md` |
+| `ui` | quit from a menu; `--print-plan` printed the plan | bad seed (`--host`/`--group` spec), not a TTY, or `TERM=dumb` | discovery failure (`list-groups` failed), invalid argv word | `<repo>/.ui-state` written after an exit-0, non-dry `setup`/`render`/`pull`/`full` run that the UI launched (IF-0006); a run inside the UI otherwise has the effect of the command it composes, run in the foreground; a run's result never changes the UI exit code | MOD-0004, `docs/ui/screens.md` |
+| `ui --print-plan` | prints one `bash <repo>/setup.sh …` line per selectable mode, in mode order, then exits | bad `--host`/`--group` seed | discovery failure | none; reads `<repo>/.ui-state` as a seed | MOD-0004, `docs/ui/screens.md` |
 | `ui` with `--host`, `--group`, `--dry-run` | forwarded raw to the UI as seeds for the initial selection; `setup.sh` does not resolve them for `ui` | — | — | none | MOD-0004 |
 | `all` | `pull` then `link` for the default tool (`opencode`) | first failure | renderer error | as `pull` + `link` | `setup.sh:1249-1254` |
 | `help` | prints usage | — | — | none | `setup.sh:126-248` |
@@ -193,3 +194,39 @@ The two tool-side hooks are unconditional: both tools skip a missing include
 file (opencode docs, Claude Code memory docs; see ADR-0007). Changing
 `AGENTS.md` after a render makes `render --check` exit 1 for Codex and
 `--dry-run` print the diff.
+
+## IF-0006 — remembered UI selection (`<repo>/.ui-state`)
+
+A hidden file at the repository root, listed in `.gitignore`, written only by
+`scripts/setup-ui.sh` (MOD-0004). Full design in
+`architecture/modules/setup-ui.md`.
+
+### Format
+
+| Rule | Value |
+| --- | --- |
+| lines | `key=value`, one per key, newline-terminated; read with bash builtins, never `sourced` |
+| keys | `host`, `tools`, `groups`; any other key is ignored |
+| `host` | a host profile name under `hosts/`, or `none` |
+| `tools` | checked tool names in `UI_TOOLS` order, joined with `,` |
+| `groups` | `all` when every group box was checked, else checked names in `list-groups` order, joined with `,` |
+
+### Read
+
+| Rule |
+| --- |
+| a missing, unreadable, or symlinked file is empty state; no message, no error |
+| a line with no `=`, an empty value, or an unknown key is ignored |
+| a field that fails validation (unknown host, unknown or empty group or tool name, `all` combined with a name) is ignored and its default applies; other fields are unaffected |
+| a bad state field never exits non-zero; a bad `--host`/`--group` flag or environment seed still exits 1 (IF-0001) |
+| `--print-plan` and the picker seed from the same chain: flag > env > state > default |
+
+### Write
+
+| Rule |
+| --- |
+| written after a run inside the UI whose child exits 0, mode `setup`, `render`, `pull`, or `full`, with `--dry-run` off |
+| `setup` and `full` write `host`, `tools`, `groups`; `render` and `pull` write `host` only; `check`, a dry run, a failed child, and a quit write nothing |
+| a field the run did not use keeps its previous value; the file is re-read at write time and only used keys are replaced |
+| a write failure, a read-only repo, a symlink, a directory, or a non-regular file (e.g. a FIFO) at the path is ignored with no output: the result line and exit code are unchanged |
+| last writer wins |

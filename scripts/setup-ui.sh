@@ -17,6 +17,7 @@ case "$UI_SELF" in
 esac
 ROOT="$(cd "$UI_SELF_DIR/.." && pwd)"
 SETUP_SH="$ROOT/setup.sh"
+UI_STATE="$ROOT/.ui-state"
 
 HOST_NONE="none"
 HOST_SUFFIX=".jsonc"
@@ -73,6 +74,11 @@ SEED_GROUP=""
 SEED_GROUP_SET=false
 UI_PRINT_PLAN=false
 UI_DRY=0
+
+# The remembered selection read from UI_STATE; empty means absent or invalid.
+STATE_HOST=""
+STATE_TOOLS=""
+STATE_GROUPS=""
 
 UI_MODE="$MODE_SETUP"
 UI_HOST=0
@@ -468,6 +474,172 @@ ui_discover_groups() {
   fi
 }
 
+# --- remembered selection ---
+
+ui_state_host_ok() {
+  local spec="$1" idx
+  if [[ "$spec" == "$HOST_NONE" ]]; then
+    return 0
+  fi
+  if [[ -z "$spec" ]]; then
+    return 1
+  fi
+  for idx in "${!UI_HOSTS[@]}"; do
+    if [[ "${UI_HOSTS[$idx]}" == "$spec" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+ui_state_tools_ok() {
+  local spec="$1" rest="" part="" idx found
+  if [[ -z "$spec" ]]; then
+    return 1
+  fi
+  case "$spec" in
+    *,|,*|*,,*) return 1 ;;
+  esac
+  rest="$spec"
+  while [[ -n "$rest" ]]; do
+    case "$rest" in
+      *,*) part="${rest%%,*}"; rest="${rest#*,}" ;;
+      *)   part="$rest"; rest="" ;;
+    esac
+    found=0
+    for idx in "${!UI_TOOLS[@]}"; do
+      if [[ "${UI_TOOLS[$idx]}" == "$part" ]]; then
+        found=1
+      fi
+    done
+    if [[ $found -eq 0 ]]; then
+      return 1
+    fi
+  done
+  return 0
+}
+
+ui_state_groups_ok() {
+  local spec="$1" rest="" part="" idx found
+  if [[ "$spec" == "$GROUP_ALL" ]]; then
+    return 0
+  fi
+  if [[ -z "$spec" ]]; then
+    return 1
+  fi
+  case "$spec" in
+    *,|,*|*,,*) return 1 ;;
+  esac
+  rest="$spec"
+  while [[ -n "$rest" ]]; do
+    case "$rest" in
+      *,*) part="${rest%%,*}"; rest="${rest#*,}" ;;
+      *)   part="$rest"; rest="" ;;
+    esac
+    found=0
+    for idx in "${!UI_GROUPS[@]}"; do
+      if [[ "${UI_GROUPS[$idx]}" == "$part" ]]; then
+        found=1
+      fi
+    done
+    if [[ $found -eq 0 ]]; then
+      return 1
+    fi
+  done
+  return 0
+}
+
+# Reads UI_STATE into STATE_HOST, STATE_TOOLS, and STATE_GROUPS. Every failure
+# path leaves a field empty, so the picker falls back to its own default; the
+# file is parsed, never sourced.
+ui_state_read() {
+  local line="" key="" value=""
+  STATE_HOST=""
+  STATE_TOOLS=""
+  STATE_GROUPS=""
+  if [[ -L "$UI_STATE" || ! -f "$UI_STATE" || ! -r "$UI_STATE" ]]; then
+    return 0
+  fi
+  {
+    while IFS= read -r line; do
+      case "$line" in
+        *=*) ;;
+        *) continue ;;
+      esac
+      key="${line%%=*}"
+      value="${line#*=}"
+      case "$key" in
+        host)
+          if ui_state_host_ok "$value"; then
+            STATE_HOST="$value"
+          fi
+          ;;
+        tools)
+          if ui_state_tools_ok "$value"; then
+            STATE_TOOLS="$value"
+          fi
+          ;;
+        groups)
+          if ui_state_groups_ok "$value"; then
+            STATE_GROUPS="$value"
+          fi
+          ;;
+      esac
+    done
+  } 2>/dev/null < "$UI_STATE" || true
+  return 0
+}
+
+# Records the selection of a run that exited 0. Re-reads the file so a field
+# this mode did not use keeps its value; an invalid or unknown line is dropped.
+ui_state_write() {
+  local host="" tools="" groups=""
+  if [[ "$UI_DRY" == 1 || "$UI_MODE" == "$MODE_CHECK" ]]; then
+    return 0
+  fi
+  if [[ -L "$UI_STATE" || -d "$UI_STATE" ]]; then
+    return 0
+  fi
+  if [[ -e "$UI_STATE" && ! -f "$UI_STATE" ]]; then
+    return 0
+  fi
+  ui_state_read
+  host="$STATE_HOST"
+  tools="$STATE_TOOLS"
+  groups="$STATE_GROUPS"
+  case "$UI_MODE" in
+    "$MODE_SETUP"|"$MODE_FULL")
+      host="${UI_HOSTS[$UI_HOST]}"
+      ui_tools_spec
+      tools="$UI_SPEC"
+      ui_groups_spec
+      if [[ -z "$UI_SPEC" ]]; then
+        groups="$GROUP_ALL"
+      else
+        groups="$UI_SPEC"
+      fi
+      ;;
+    "$MODE_RENDER"|"$MODE_PULL")
+      host="${UI_HOSTS[$UI_HOST]}"
+      ;;
+    *)
+      return 0
+      ;;
+  esac
+  {
+    if [[ -n "$host" ]]; then
+      printf 'host=%s\n' "$host"
+    fi
+    if [[ -n "$tools" ]]; then
+      printf 'tools=%s\n' "$tools"
+    fi
+    if [[ -n "$groups" ]]; then
+      printf 'groups=%s\n' "$groups"
+    fi
+  } 2>/dev/null > "$UI_STATE" || true
+  return 0
+}
+
 # --- seeding ---
 
 # A tool is present when it is on PATH (the `command -v` builtin, no fork) or
@@ -486,7 +658,7 @@ ui_tool_present() {
 }
 
 ui_seed_tools() {
-  local idx detected=0
+  local idx=0 rest="" part="" found=0 detected=0
   UI_TOOL_ON=()
   UI_TOOL_DETECTED=()
   for idx in "${!UI_TOOLS[@]}"; do
@@ -498,6 +670,24 @@ ui_seed_tools() {
     fi
   done
   UI_PROBE=$detected
+  if [[ -n "$STATE_TOOLS" ]]; then
+    for idx in "${!UI_TOOLS[@]}"; do
+      UI_TOOL_ON+=(0)
+    done
+    rest="$STATE_TOOLS"
+    while [[ -n "$rest" ]]; do
+      case "$rest" in
+        *,*) part="${rest%%,*}"; rest="${rest#*,}" ;;
+        *)   part="$rest"; rest="" ;;
+      esac
+      for idx in "${!UI_TOOLS[@]}"; do
+        if [[ "${UI_TOOLS[$idx]}" == "$part" ]]; then
+          UI_TOOL_ON[$idx]=1
+        fi
+      done
+    done
+    return 0
+  fi
   for idx in "${!UI_TOOLS[@]}"; do
     if [[ $detected -gt 0 ]]; then
       UI_TOOL_ON+=("${UI_TOOL_DETECTED[$idx]}")
@@ -521,6 +711,8 @@ ui_seed_host() {
       return 1
     fi
     spec="$HOST_PROFILE"
+  elif [[ -n "$STATE_HOST" ]]; then
+    spec="$STATE_HOST"
   fi
   if [[ -z "$spec" ]]; then
     UI_HOST=0
@@ -555,6 +747,8 @@ ui_seed_groups() {
       return 1
     fi
     spec="$SKILL_GROUP"
+  elif [[ -n "$STATE_GROUPS" ]]; then
+    spec="$STATE_GROUPS"
   fi
   if [[ -z "$spec" ]]; then
     # The default is `core` alone, or the first row when the table has no core.
@@ -1035,6 +1229,8 @@ ui_hint_choice() {
   ui_add " toggle   " "$SGR_DIM"
   ui_add "enter" "$SGR_ACCENT"
   ui_add " open   " "$SGR_DIM"
+  ui_add "r" "$SGR_ACCENT"
+  ui_add " run   " "$SGR_DIM"
   ui_add "q" "$SGR_ACCENT"
   ui_add " quit" "$SGR_DIM"
   ui_finish 0
@@ -1271,6 +1467,7 @@ ui_read_key() {
     j) UI_KEY="DOWN" ;;
     h) UI_KEY="LEFT" ;;
     l) UI_KEY="RIGHT" ;;
+    r) UI_KEY="RUN" ;;
     q) UI_KEY="QUIT" ;;
     $'\e')
       # bash 3.2 rejects a fractional `read -t`, so a bare Esc waits up to one
@@ -1443,6 +1640,9 @@ ui_run() {
     rc=$?
   fi
   UI_RUNNING=0
+  if [[ $rc -eq 0 ]]; then
+    ui_state_write
+  fi
   ui_result "$rc"
   if [[ "$UI_RESULT_TONE" == "ok" ]]; then
     glyph="$G_CHECK"
@@ -1474,6 +1674,10 @@ ui_handle_choice() {
     LEFT)     ui_change -1 ;;
     RIGHT)    ui_change 1 ;;
     SPACE)    ui_change 1 ;;
+    RUN)
+      UI_SCREEN="review"
+      UI_DIRTY="full"
+      ;;
     ENTER)
       case "$kind" in
         run)
@@ -1588,6 +1792,7 @@ fi
 
 ui_discover_hosts
 ui_discover_groups
+ui_state_read
 ui_seed_tools
 ui_seed_host || exit 1
 ui_seed_groups || exit 1
