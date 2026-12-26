@@ -23,8 +23,10 @@ characters used.
 - Resize: `SIGWINCH` sets a flag; the loop re-measures with the CPR probe,
   recomputes the layout, and repaints in full only when the size moved. bash
   does not wake a blocked `read` for `SIGWINCH`, so the key read carries a
-  one-second timeout and that tick is what notices an idle resize; a keystroke
-  is never delayed. Shrinking below 40 columns or 8 rows takes the same refusal
+  one-second timeout and that tick is what lets the flag be seen on an idle
+  screen; a keystroke is never delayed. A tick with no keystroke never quits
+  (only `q`, `Esc`, or a real EOF does) and sends no probe of its own, so an
+  idle screen produces no output. Shrinking below 40 columns or 8 rows takes the same refusal
   path as entry.
 - Size comes from a cursor-position report (`\e[999;999H\e[6n`, reply
   `ESC[<rows>;<cols>R`), because `COLUMNS`/`LINES` are not exported by a

@@ -221,7 +221,13 @@ during the probe are replayed as the first key. In code:
   is in the terminal process group.
 - Keys are decoded one byte at a time. `read -t 0` to test for a pending byte
   is not relied on; `-t 1` is used after `ESC` because bash 3.2 rejects
-  fractional timeouts. `q` is the instant quit. On Screen 1, `r` opens the
+  fractional timeouts. A timed-out key read is told from an EOF by a sentinel
+  left in the key variable: bash 3.2 returns 1 on a timeout, not >128, and
+  leaves the variable untouched, while an EOF empties it. A timeout never
+  quits and does not re-measure the size by itself: it only ends the blocked
+  read so a pending `WINCH` flag is seen, and a size query is sent only after a
+  `SIGWINCH`, so no reply can be echoed onto an idle frame. `q` is the instant
+  quit. On Screen 1, `r` opens the
   review screen from any row, the same path as `enter` on `Run`; on the review
   screen it is ignored.
 
@@ -260,6 +266,7 @@ script writes nothing to the terminal, prints to stderr
 | a cursor move rewrites two rows, no clear | pty case | T-0188 |
 | a resize repaints at the new size | pty case | T-0189 |
 | shrinking below the minimum refuses | pty case | T-0190 |
+| an idle tick never quits and sends no probe | pty case | T-0191 |
 | group word in `list-groups` order, all-groups omission | sandbox case | T-0171, T-0172 |
 | subset groups compose `--group`, executed | sandbox link effect | T-0163 |
 | bad seed rejected | exit 1 | T-0164 |

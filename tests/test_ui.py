@@ -112,10 +112,13 @@ PTY_WINDOW = (PTY_COLUMNS, PTY_LINES)
 # `scripts/setup-ui.sh` asks the terminal for its size with a cursor-position
 # report; a bare pty answers nothing, so the helper replies like a terminal.
 SIZE_QUERY = b"\x1b[6n"
-# A step is a key group, or a (columns, lines) pair that resizes and signals.
-PtyStep = bytes | tuple[int, int]
+# A step is a key group, a (columns, lines) pair that resizes and signals, or
+# a float that leaves the picker idle for that many seconds.
+PtyStep = bytes | tuple[int, int] | float
 PTY_STEPS: tuple[PtyStep, ...] = (PTY_KEYS,)
 PTY_STEPS_TIMEOUT = 10.0
+# Longer than one idle tick of the key read, so a tick that quits is caught.
+IDLE_WAIT = 2.5
 TERM_XTERM = "xterm"
 UTF8_LOCALE = "C.UTF-8"
 ASCII_LOCALE = "C"
@@ -621,7 +624,9 @@ class UiCases(harness.SandboxTestCase):
         child has gone quiet, so the tty is in the picker's no-echo read and a
         keystroke cannot be echoed onto the frame; a step that produced no output
         is replayed after a longer interval. A child that has already exited is
-        never written to, so no write can race a dead pty.
+        never written to, so no write can race a dead pty. A float step holds the
+        next step until it elapses; the loop keeps answering size queries
+        meanwhile, because a late reply would be read as the Esc key.
         """
         steps = tuple(steps)
         current = window
@@ -629,6 +634,7 @@ class UiCases(harness.SandboxTestCase):
         sent = False
         sent_at = 0.0
         sent_len = -1
+        hold_until = 0.0
         os.set_blocking(master, False)
         captured = bytearray()
         queries = 0
@@ -655,13 +661,23 @@ class UiCases(harness.SandboxTestCase):
                     and now - sent_at >= PTY_RETRY
                     and len(captured) == sent_len
                 )
-                if settled and replies >= queries and (replay or (not sent and quiet)):
-                    current = self._run_step(master, process, steps[index], current)
+                if (
+                    settled
+                    and replies >= queries
+                    and now >= hold_until
+                    and (replay or (not sent and quiet))
+                ):
+                    step = steps[index]
+                    if isinstance(step, float):
+                        hold_until = now + step
+                        index += 1
+                    else:
+                        current = self._run_step(master, process, step, current)
+                        sent = True
+                        sent_at = now
+                        sent_len = len(captured)
                     if marks is not None:
                         marks.append(len(captured))
-                    sent = True
-                    sent_at = now
-                    sent_len = len(captured)
             remaining = deadline - now
             if remaining <= 0:
                 self._kill_pty(process)
@@ -1220,6 +1236,25 @@ class UiCases(harness.SandboxTestCase):
         after_resize = self.pty_text(captured[marks[0] :])
         self.assertNotIn(FRAME_UTF8, after_resize, report)
         self.assertNotIn(ASCII_FRAME_RULE, after_resize, report)
+        sandbox.assert_unchanged(before)
+
+    def test_t0191_an_idle_screen_stays_open(self) -> None:
+        """T-0191: an idle key-read tick does not quit."""
+        sandbox = self.sandbox(env={"TERM": TERM_XTERM, "LC_ALL": UTF8_LOCALE})
+        before = sandbox.snapshot()
+        marks: list[int] = []
+        status, captured = self.run_in_a_pty(
+            sandbox,
+            ["setup"],
+            steps=(IDLE_WAIT, PTY_KEYS),
+            marks=marks,
+            timeout=PTY_STEPS_TIMEOUT,
+        )
+        report = f"pty output:\n{self.pty_text(captured)}"
+        self.assertEqual(status, 0, report)
+        # Two marks: the idle wait, then the quit key it had to survive.
+        self.assertEqual(len(marks), 2, report)
+        self.assert_full_frame(self.screen(captured, PTY_WINDOW), UTF8_LOCALE, report)
         sandbox.assert_unchanged(before)
 
     # -- remembered selection (T-0218…T-0228) ---------------------------

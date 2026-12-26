@@ -39,7 +39,7 @@
 | REQ-UI-011 | T-0182, T-0184, T-0185 | covered |
 | REQ-UI-012 | T-0183 | covered |
 | REQ-UI-013 | T-0181, T-0186, T-0187; inspection: strings and glyphs match `docs/ui/screens.md` | covered |
-| REQ-UI-014 | T-0188, T-0189, T-0190 | covered |
+| REQ-UI-014 | T-0188, T-0189, T-0190, T-0191 | covered |
 | REQ-UI-015 | T-0218, T-0219, T-0227 | covered |
 | REQ-UI-016 | T-0220, T-0221 | covered |
 | REQ-UI-017 | T-0222, T-0223, T-0224, T-0225, T-0227, T-0229 | covered |
@@ -117,7 +117,7 @@ No requirement is unverified.
 | T-0150 | REQ-TEST-017 |
 | T-0160–T-0172 | REQ-UI-001 … REQ-UI-009, REQ-TEST-005 |
 | T-0180–T-0187 | REQ-UI-010 … REQ-UI-013 |
-| T-0188–T-0190 | REQ-UI-014 |
+| T-0188–T-0191 | REQ-UI-014 |
 | T-0161 | REQ-TEST-004 |
 | T-0218–T-0229 | REQ-UI-015 … REQ-UI-019 |
 | T-0230 | REQ-UI-020 |
@@ -144,7 +144,7 @@ No requirement is unverified.
 | IF-0001 `list-groups` | T-0003, T-0092 |
 | IF-0001 `sync` rewrites and helper lookup | T-0001, T-0118, T-0119 |
 | IF-0001 `all` | T-0130–T-0132 |
-| IF-0001 `ui`, `--print-plan`, bare entry | T-0160–T-0190 |
+| IF-0001 `ui`, `--print-plan`, bare entry | T-0160–T-0191 |
 | IF-0002 render-configs modes and rules | T-0040–T-0069 |
 | IF-0003 sync-agents | T-0002, T-0100–T-0121 |
 | IF-0004a fake `ollama` | T-0030–T-0036, T-0130–T-0132 |

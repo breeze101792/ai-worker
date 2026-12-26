@@ -62,9 +62,9 @@ pre-checked from what is installed, and `core` alone is the default group.
 The last successful non-dry, non-check run also writes `<repo>/.ui-state`
 (gitignored, IF-0006), which seeds the boxes on the next launch. Screens are in
 [ui/screens.md](ui/screens.md);
-requirements REQ-UI-001…019 in
+requirements REQ-UI-001…020 in
 [requirements/requirements.md](requirements/requirements.md); cases
-T-0160…T-0190, T-0218…T-0230.
+T-0160…T-0191, T-0218…T-0230.
 
 ## Feature addition — custom overlay (`../custom_llm`)
 

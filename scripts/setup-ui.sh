@@ -40,6 +40,11 @@ DEFAULT_LINES=24
 MIN_WIDTH=40
 MIN_ROWS=8
 
+# Left in the key variable when `read -t` timed out: bash 3.2 returns 1 on a
+# timeout and leaves the variable untouched, so the status alone cannot tell a
+# timeout from an EOF, which empties it.
+KEY_TIMEOUT_MARK=$'\x01'
+
 CUR_SHOW=$'\e[?25h'
 CUR_HIDE=$'\e[?25l'
 SCR_ENTER=$'\e[?1049h'
@@ -144,7 +149,6 @@ UI_DIRTY="full"
 UI_TITLE_ROW=""
 UI_CELL=""
 UI_RESIZE=0
-UI_POLLED=0
 UI_BEFORE=""
 
 
@@ -1440,14 +1444,14 @@ ui_read_key() {
   if [[ -n "$UI_PENDING" ]]; then
     ch="${UI_PENDING:0:1}"
     UI_PENDING="${UI_PENDING:1}"
-  elif IFS= read -s -n 1 -r -t 1 ch; then
+  elif ch="$KEY_TIMEOUT_MARK" && IFS= read -s -n 1 -r -t 1 ch; then
     : # one key
   else
     rc=$?
-    if [[ $rc -gt 128 ]]; then
-      # Nothing typed within the tick: the caller re-queries the size, so a
-      # resize is picked up even while the screen sits idle.
-      UI_POLLED=1
+    if [[ "$ch" == "$KEY_TIMEOUT_MARK" || $rc -gt 128 ]]; then
+      # Nothing typed within the tick. The tick only ends the blocked read so a
+      # WINCH flag left by the trap is seen; an idle screen is not re-measured,
+      # because a size query's reply could be echoed onto the frame.
       return 0
     fi
     if [[ "$UI_RESIZE" == 1 ]]; then
@@ -1718,9 +1722,8 @@ ui_main() {
     esac
     UI_DIRTY="flush"
     ui_read_key
-    if [[ "$UI_RESIZE" == 1 || "$UI_POLLED" == 1 ]]; then
+    if [[ "$UI_RESIZE" == 1 ]]; then
       UI_RESIZE=0
-      UI_POLLED=0
       UI_BEFORE="$UI_COLS:$UI_LINES"
       ui_size
       if [[ "$UI_COLS:$UI_LINES" != "$UI_BEFORE" ]]; then

@@ -36,7 +36,8 @@
     },
     "policies": [
       { "action": "provider.use", "resource": "*", "effect": "deny" },
-      { "action": "provider.use", "resource": "ollama-local", "effect": "allow" }
+      { "action": "provider.use", "resource": "ollama-local", "effect": "allow" },
+      { "action": "provider.use", "resource": "opencode-go", "effect": "allow" }
     ]
   },
 

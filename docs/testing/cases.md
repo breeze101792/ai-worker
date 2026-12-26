@@ -200,7 +200,7 @@ dumped plan line is executed in the sandbox.
 | T-0171 | REQ-UI-004 | `HOST_PROFILE=nixlab` | `setup ui --group nas,core --print-plan`, then execute the `setup` line | the composed word is `--group core,nas` (canonical order); execution links exactly the core and nas members |
 | T-0172 | REQ-UI-004 | `HOST_PROFILE=nixlab` | `setup ui --group core,web,nas --print-plan`, then execute the `setup` line | no line contains `--group`; execution links every shared skill |
 
-## K — default entry, detection, and defaults (T-0180…T-0184)
+## K — default entry, detection, and defaults (T-0180…T-0191)
 
 | ID | REQ | Arrange | Run | Expect |
 | --- | --- | --- | --- | --- |
@@ -215,6 +215,7 @@ dumped plan line is executed in the sandbox.
 | T-0188 | REQ-UI-014 | pty window 100x40; screen emulator over the byte stream | `setup`, then `j`, then `q` | after the first frame there is no `\e[H\e[J`; exactly two `\e[<row>;1H` writes, at the old and new cursor rows; the emulated screen is a full frame with the marker one row lower and all other rows byte-identical |
 | T-0189 | REQ-UI-014 | pty window 80x24 | `setup`, resize to 100x40 (ioctl + `SIGWINCH`), then `q` | the first frame is 24x80; after the resize a full `\e[H\e[J` repaint occurs and the final screen is 40 rows of 100 columns with intact borders |
 | T-0190 | REQ-UI-014 | pty window 80x24 | `setup`, resize to 30x10 (ioctl + `SIGWINCH`) | exit 1, stderr `ui needs at least 40 columns (have 30)`, no frame painted after the resize, tree unchanged |
+| T-0191 | REQ-UI-014 | pty window 100x40, `TERM=xterm`, UTF-8 locale | `setup`, idle for 2.5 s (two key-read ticks, no key), then `q` | exit 0; the quit key is read after the idle wait, so the picker survived both ticks; the screen is still the full frame; tree unchanged |
 
 ## L — custom overlay (T-0200…T-0217)
 
