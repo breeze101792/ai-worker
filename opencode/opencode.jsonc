@@ -48,7 +48,6 @@
                 "task": {
                     "*": "allow",
                     "recruiter": "deny",
-                    "harness-engineer": "deny",
                     "ai": "deny",
                     "plan": "deny",
                     "build": "deny",

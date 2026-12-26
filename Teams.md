@@ -81,7 +81,7 @@ Pool membership:
 
 | Primary | Research | Software | Critique | AI | Test | Hardware | Design |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `build` | full | full | full | none | full | full | full |
+| `build` | full | full | full | harness | full | full | full |
 | `plan` | full | analysis | full | none | none | analysis | arch |
 | `design` | full | analysis | full | none | none | analysis | full |
 | `ai` | full | none | none | full | none | none | none |
@@ -95,6 +95,9 @@ Legend:
 - **arch** — may dispatch only `architect` from that pool. `plan` uses it to
   weigh structure without commissioning the design; the opencode config already
   matches (`architect` is allowed, `product-designer` and `ui-designer` denied).
+- **harness** — may dispatch only `harness-engineer` from the AI pool. `build`
+  uses it to fix the agent tools from inside a build task; hiring stays with
+  `ai`, so `recruiter` remains denied.
 - **none** — may not dispatch the pool.
 
 Primaries never dispatch other primaries, and none may dispatch itself. The
@@ -208,7 +211,9 @@ anything is built.
 
 The tools we build with, rather than the things we build. `ai` is the primary
 you discuss tooling and hiring with; it decides and dispatches `harness-engineer`
-to implement tooling changes and `recruiter` to write approved hires.
+to implement tooling changes and `recruiter` to write approved hires. `build`
+may also dispatch `harness-engineer` for a tooling fix inside a build task;
+only `ai` dispatches `recruiter`.
 `toolchain-engineer`, which owns the build toolchain for target code, sits in
 the build department's Software team.
 
