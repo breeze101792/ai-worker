@@ -1,0 +1,19 @@
+// Host profile: opencode.
+//
+// opencode only, through the built-in opencode-go provider. `setup.sh render
+// --host opencode` merges it over opencode/opencode.jsonc; the claude and codex
+// sections stay at their general (hostless) values.
+//
+// Keys are each tool's own config keys, verbatim. A key the tool does not
+// define is a mistake in this file, not a new setting.
+
+{
+  // Merged into opencode/opencode.jsonc.
+  "opencode": {
+    "model": "opencode-go/deepseek-v4.1-flash",
+    "policies": [
+      { "action": "provider.use", "resource": "*", "effect": "deny" },
+      { "action": "provider.use", "resource": "opencode-go", "effect": "allow" }
+    ]
+  }
+}
